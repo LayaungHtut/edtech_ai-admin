@@ -1,5 +1,8 @@
-import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
+import { config } from 'dotenv';
 import { neon } from '@neondatabase/serverless';
+
+config({ path: new URL('../../../../.env', import.meta.url) });
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from './schema';
 import {
@@ -234,7 +237,7 @@ export async function bootstrapSystemMetadata() {
 	return { rolesCount: dbRoles.length, permissionsCount: dbPerms.length, eq };
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	bootstrapSystemMetadata()
 		.then((res) => {
 			console.log(`System bootstrap complete: ${res.rolesCount} roles, ${res.permissionsCount} permissions.`);

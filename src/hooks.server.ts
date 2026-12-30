@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { redirect, type Handle } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 import {
 	ADMIN_SESSION_COOKIE,
 	clearSessionCookie,

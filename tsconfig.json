@@ -5,7 +5,13 @@
 		"types": [
 			"$app/types",
 			"node"
-		]
+		],
+		"paths": {
+			"#lib": ["./src/lib/index.ts"],
+			"#lib/server/db": ["./src/lib/server/db/index.ts"],
+			"#lib/schemas": ["./src/lib/schemas/index.ts"],
+			"#lib/*": ["./src/lib/*"]
+		}
 	},
 	"include": [
 		"src",

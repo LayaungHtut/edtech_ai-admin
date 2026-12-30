@@ -1,0 +1,161 @@
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+	email: z.string().trim().email('Please enter a valid email address.').toLowerCase(),
+	password: z.string().min(1, 'Password is required.'),
+	next: z.string().optional()
+});
+
+export const requestPasswordResetSchema = z.object({
+	email: z.string().trim().email('Please enter a valid email address.').toLowerCase()
+});
+
+export const completePasswordResetSchema = z.object({
+	token: z.string().min(16, 'Invalid reset token.'),
+	newPassword: z.string().min(12, 'Password must be at least 12 characters.')
+});
+
+export const createUserSchema = z.object({
+	email: z.string().trim().email().toLowerCase(),
+	password: z.string().min(12),
+	firstName: z.string().trim().min(1).max(80),
+	lastName: z.string().trim().min(1).max(80),
+	displayName: z.string().trim().min(1).max(120).optional(),
+	roleSlug: z.string().trim().min(1),
+	institutionId: z.string().uuid().optional().nullable()
+});
+
+export const updateUserStatusSchema = z.object({
+	status: z.enum(['active', 'suspended', 'pending_verification', 'deactivated']),
+	reason: z.string().trim().max(500).optional()
+});
+
+export const assignRoleSchema = z.object({
+	roleSlug: z.string().trim().min(1),
+	institutionId: z.string().uuid().optional().nullable()
+});
+
+export const createInstitutionSchema = z.object({
+	name: z.string().trim().min(2).max(160),
+	slug: z
+		.string()
+		.trim()
+		.min(2)
+		.max(80)
+		.regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens.'),
+	type: z.enum(['school', 'district', 'university', 'academy', 'other']),
+	country: z.string().trim().min(2).max(80).default('US'),
+	timezone: z.string().trim().min(2).max(80).default('UTC'),
+	contactEmail: z.string().trim().email().optional().or(z.literal(''))
+});
+
+export const createCurriculumSchema = z.object({
+	code: z.string().trim().min(2).max(40),
+	name: z.string().trim().min(2).max(160),
+	description: z.string().trim().max(2000).optional(),
+	institutionId: z.string().uuid().optional().nullable()
+});
+
+export const createSubjectSchema = z.object({
+	curriculumId: z.string().uuid(),
+	code: z.string().trim().min(2).max(40),
+	name: z.string().trim().min(2).max(120),
+	description: z.string().trim().max(1000).optional(),
+	colorHex: z
+		.string()
+		.regex(/^#[0-9a-fA-F]{6}$/)
+		.default('#4F46E5')
+});
+
+export const createAcademicLevelSchema = z.object({
+	curriculumId: z.string().uuid(),
+	code: z.string().trim().min(1).max(30),
+	name: z.string().trim().min(1).max(100),
+	sortOrder: z.coerce.number().int().min(0).default(0)
+});
+
+export const createChapterSchema = z.object({
+	subjectId: z.string().uuid(),
+	academicLevelId: z.string().uuid(),
+	code: z.string().trim().min(1).max(40),
+	title: z.string().trim().min(2).max(180),
+	description: z.string().trim().max(1000).optional(),
+	sortOrder: z.coerce.number().int().min(0).default(0)
+});
+
+export const createTopicSchema = z.object({
+	chapterId: z.string().uuid(),
+	code: z.string().trim().min(1).max(40),
+	title: z.string().trim().min(2).max(180),
+	description: z.string().trim().max(1000).optional(),
+	sortOrder: z.coerce.number().int().min(0).default(0)
+});
+
+export const createConceptSchema = z.object({
+	topicId: z.string().uuid(),
+	code: z.string().trim().min(2).max(40),
+	name: z.string().trim().min(2).max(180),
+	description: z.string().trim().max(4000).optional(),
+	difficulty: z.enum(['foundational', 'intermediate', 'advanced', 'mastery']).default('intermediate'),
+	estimatedMinutes: z.coerce.number().int().min(5).max(300).default(30)
+});
+
+export const conceptRelationshipSchema = z.object({
+	sourceConceptId: z.string().uuid(),
+	targetConceptId: z.string().uuid(),
+	relationshipType: z.enum([
+		'PARENT_CHILD',
+		'PREREQUISITE',
+		'RELATED_CONCEPT',
+		'BUILDS_UPON',
+		'COMMON_CONFUSION'
+	]),
+	strength: z.coerce.number().min(0).max(1).default(1),
+	notes: z.string().trim().max(500).optional()
+});
+
+export const createTeachingMaterialSchema = z.object({
+	conceptId: z.string().uuid(),
+	teachingMode: z.enum([
+		'visuals',
+		'real_life_examples',
+		'step_by_step',
+		'derivation',
+		'example_problems'
+	]),
+	contentFormat: z
+		.enum(['markdown', 'rich_text', 'math_latex', 'worked_example', 'diagram', 'video', 'interactive'])
+		.default('markdown'),
+	title: z.string().trim().min(2).max(200),
+	bodyMarkdown: z.string().trim().min(1)
+});
+
+export const aiProviderConfigSchema = z.object({
+	name: z.string().trim().min(2).max(120),
+	provider: z.enum(['openrouter', 'groq']),
+	modelId: z.string().trim().min(2).max(160),
+	taskPurpose: z.enum([
+		'curriculum_extraction',
+		'explanation_generation',
+		'question_generation',
+		'misconception_assistance',
+		'feedback_generation',
+		'practice_recommendation',
+		'general'
+	]),
+	isDefault: z.boolean().default(false),
+	fallbackPriority: z.coerce.number().int().min(1).max(1000).default(100),
+	isEnabled: z.boolean().default(true),
+	temperature: z.coerce.number().min(0).max(2).default(0.3),
+	maxTokens: z.coerce.number().int().min(64).max(32768).default(2048),
+	timeoutMs: z.coerce.number().int().min(1000).max(120000).default(30000),
+	dailyTokenLimit: z.coerce.number().int().min(1000).default(500000),
+	monthlyBudgetUsd: z.coerce.number().min(0).default(100)
+});
+
+export const updatePlatformSettingSchema = z.object({
+	key: z.string().trim().min(2),
+	valueJson: z.string().min(1),
+	allowClassroomOverride: z.boolean(),
+	allowStudentOverride: z.boolean()
+});
