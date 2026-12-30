@@ -1,0 +1,62 @@
+# API & Cross-App Contracts Specification
+
+## 1. Conventions
+
+- **Validation**: All request bodies, query params, and form payloads are validated with **Zod**.
+- **Error Envelope**:
+  ```json
+  {
+    "error": {
+      "code": "FORBIDDEN",
+      "message": "You do not have permission to perform this action.",
+      "correlationId": "uuid",
+      "details": {}
+    }
+  }
+  ```
+- **Pagination Envelope**:
+  ```json
+  {
+    "data": [],
+    "pagination": {
+      "page": 1,
+      "pageSize": 25,
+      "total": 142,
+      "totalPages": 6
+    }
+  }
+  ```
+- **Correlation ID**: Generated in `hooks.server.ts` (`x-correlation-id` header) and attached to all logs, audit records, AI usage logs, and error envelopes.
+
+---
+
+## 2. Admin API Endpoints
+
+| Endpoint | Methods | Required Permission | Purpose |
+| --- | --- | --- | --- |
+| `/api/auth/handoff` | `POST` | Authenticated | Issue 60s single-use cross-app SSO handoff token |
+| `/api/users` | `GET`, `POST` | `users.read` / `users.write` | Search, filter, sort, paginate, and create users |
+| `/api/users/[id]` | `GET`, `PATCH` | `users.read` / `users.write` | Inspect profile/activity/sessions; update status/roles |
+| `/api/curriculum/graph` | `GET` | `curriculum.read` | Return Cytoscape.js nodes & edges for a curriculum/subject |
+| `/api/curriculum/relationships` | `POST`, `DELETE` | `curriculum.write` | Create (with DAG cycle check) or remove concept relationships |
+| `/api/media/sign` | `POST` | `content.write` | Validate MIME/size and return signed Cloudinary upload params |
+| `/api/media` | `POST`, `DELETE` | `content.write` | Persist Cloudinary upload metadata in `media_assets` |
+| `/api/imports/upload` | `POST` | `curriculum.import` | Validate PDF/DOCX/TXT (extension, MIME, magic bytes, size), store & queue job |
+| `/api/imports/[id]/process` | `POST` | `curriculum.import` | Execute/resume durable extraction & AI proposal job |
+| `/api/imports/[id]/items/[itemId]` | `PATCH` | `curriculum.publish` | Edit, approve, reject, or publish a reviewed import item |
+| `/api/ai/providers/[id]/health` | `POST` | `ai.manage` | Run live server-side health check against OpenRouter/Groq |
+| `/api/analytics/export` | `GET` | `analytics.export` | Stream permission-checked, filter-scoped CSV report |
+| `/api/audit-logs` | `GET` | `audit.read` | Paginated, filterable read-only audit log explorer |
+
+---
+
+## 3. Cross-App Read/Write Boundaries (Teacher & Student Apps)
+
+| Domain | Admin App | Teacher App | Student App |
+| --- | --- | --- | --- |
+| `roles`, `permissions`, `platform_settings`, `ai_provider_configs` | Read/Write | Read-only (effective settings) | Read-only (effective settings) |
+| `curricula`, `subjects`, `academic_levels`, `chapters`, `topics`, `concepts`, `concept_relationships` | Read/Write/Publish | Read-only (`status = 'published'`) | Read-only (`status = 'published'`) |
+| `teaching_materials`, `concept_explanations` (`source_scope = 'canonical'`) | Read/Write/Publish | Read-only (`status = 'published'`) | Read-only (`status = 'published'`) |
+| `teaching_materials`, `assessments` (`source_scope = 'teacher'`) | Read/Moderate | Read/Write (own classrooms) | Read-only (enrolled classrooms) |
+| `mastery_records`, `mistake_records`, `practice_sessions`, `retention_schedules` | Read-only (Analytics) | Read (own students) | Read/Write (own records via deterministic server logic) |
+| `audit_logs` | Append + Read | Append only | Append only |
