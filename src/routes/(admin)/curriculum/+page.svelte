@@ -84,7 +84,7 @@
 			<div class="flex items-center gap-2">
 				{#each ['draft', 'published', 'unpublished', 'archived'] as st (st)}
 					{#if activeCurriculum.status !== st}
-						<form method="POST" action="?/updateCurriculumStatus" use:enhance>
+						<form method="POST" action="?/updateCurriculumStatus" {@attach enhance()}>
 							<input type="hidden" name="id" value={activeCurriculum.id} />
 							<input type="hidden" name="status" value={st} />
 							<button
@@ -161,7 +161,7 @@
 								/>
 							</div>
 
-							<form method="POST" action="?/updateConcept" use:enhance class="space-y-2">
+							<form method="POST" action="?/updateConcept" {@attach enhance()} class="space-y-2">
 								<input type="hidden" name="id" value={selectedConcept.id} />
 								<input name="name" required value={selectedConcept.name} class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium" />
 								<textarea name="description" rows="2" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs">{selectedConcept.description ?? ''}</textarea>
@@ -182,7 +182,7 @@
 							<div class="flex flex-wrap gap-1.5 border-t border-gray-100 pt-2">
 								{#each ['published', 'draft', 'archived'] as st (st)}
 									{#if selectedConcept.status !== st}
-										<form method="POST" action="?/updateConceptStatus" use:enhance>
+										<form method="POST" action="?/updateConceptStatus" {@attach enhance()}>
 											<input type="hidden" name="id" value={selectedConcept.id} />
 											<input type="hidden" name="status" value={st} />
 											<button type="submit" class="rounded border border-gray-200 px-2 py-1 text-[11px] capitalize text-gray-700 hover:bg-gray-50">
@@ -202,7 +202,7 @@
 												<span class="font-mono text-[10px] font-semibold uppercase text-indigo-600">{obj.bloomLevel}</span>
 												<p class="text-[11px] text-gray-700">{obj.statement}</p>
 											</div>
-											<form method="POST" action="?/deleteObjective" use:enhance>
+											<form method="POST" action="?/deleteObjective" {@attach enhance()}>
 												<input type="hidden" name="id" value={obj.id} />
 												<button type="submit" aria-label="Delete objective" class="text-red-500 hover:text-red-700">
 													<Trash2 class="h-3 w-3" />
@@ -211,7 +211,7 @@
 										</div>
 									{/each}
 								</div>
-								<form method="POST" action="?/addObjective" use:enhance class="mt-2 space-y-1.5">
+								<form method="POST" action="?/addObjective" {@attach enhance()} class="mt-2 space-y-1.5">
 									<input type="hidden" name="conceptId" value={selectedConcept.id} />
 									<input name="statement" required placeholder="Students will be able to…" class="w-full rounded border border-gray-300 px-2 py-1 text-xs" />
 									<div class="flex gap-1.5">
@@ -240,7 +240,7 @@
 						<GitBranch class="h-4 w-4 text-indigo-600" />
 						<h2 class="text-sm font-semibold text-gray-900">Add Concept Relationship</h2>
 					</div>
-					<form method="POST" action="?/addRelationship" use:enhance class="space-y-3">
+					<form method="POST" action="?/addRelationship" {@attach enhance()} class="space-y-3">
 						<div>
 							<label for="sourceConceptId" class="mb-1 block text-xs font-medium text-gray-700">Source Concept</label>
 							<select id="sourceConceptId" name="sourceConceptId" required class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs">
@@ -317,7 +317,7 @@
 									<span class="mx-2 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">{rel.relationshipType}</span>
 									<span class="font-mono font-semibold">{conceptMap.get(rel.targetConceptId)?.code ?? rel.targetConceptId}</span>
 								</div>
-								<form method="POST" action="?/deleteRelationship" use:enhance>
+								<form method="POST" action="?/deleteRelationship" {@attach enhance()}>
 									<input type="hidden" name="id" value={rel.id} />
 									<button type="submit" aria-label="Delete relationship" class="text-red-600 hover:text-red-700">
 										<Trash2 class="h-3.5 w-3.5" />
@@ -332,7 +332,7 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
 			<!-- New Curriculum -->
-			<form method="POST" action="?/createCurriculum" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createCurriculum" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 1. New Curriculum</h2>
 				<input name="code" required placeholder="Code (e.g. MATH-2026)" class="w-full rounded-lg border border-gray-300 px-3 py-1.5 font-mono text-sm" />
 				<input name="name" required placeholder="Curriculum Name" class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
@@ -341,7 +341,7 @@
 			</form>
 
 			<!-- New Subject -->
-			<form method="POST" action="?/createSubject" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createSubject" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 2. New Subject</h2>
 				<select name="curriculumId" required class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
 					{#each data.curricula as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
@@ -352,7 +352,7 @@
 			</form>
 
 			<!-- New Academic Level -->
-			<form method="POST" action="?/createLevel" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createLevel" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 3. Academic Level</h2>
 				<select name="curriculumId" required class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
 					{#each data.curricula as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
@@ -363,7 +363,7 @@
 			</form>
 
 			<!-- New Chapter -->
-			<form method="POST" action="?/createChapter" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createChapter" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 4. New Chapter</h2>
 				<select name="subjectId" required class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
 					{#each data.subjects as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
@@ -377,7 +377,7 @@
 			</form>
 
 			<!-- New Topic -->
-			<form method="POST" action="?/createTopic" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createTopic" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 5. New Topic</h2>
 				<select name="chapterId" required class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
 					{#each data.chapters as ch (ch.id)}<option value={ch.id}>{ch.code} — {ch.title}</option>{/each}
@@ -388,7 +388,7 @@
 			</form>
 
 			<!-- New Concept -->
-			<form method="POST" action="?/createConcept" use:enhance class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/createConcept" {@attach enhance()} class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<h2 class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Plus class="h-4 w-4 text-indigo-600" /> 6. New Concept</h2>
 				<select name="topicId" required class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
 					{#each data.topics as t (t.id)}<option value={t.id}>{t.code} — {t.title}</option>{/each}

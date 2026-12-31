@@ -67,7 +67,7 @@
 					</div>
 					<div class="mt-4 flex items-center justify-between text-xs text-gray-500">
 						<span class="capitalize">{inst.type} &bull; {inst.country}</span>
-						<form method="POST" action="?/toggleStatus" use:enhance>
+						<form method="POST" action="?/toggleStatus" {@attach enhance()}>
 							<input type="hidden" name="id" value={inst.id} />
 							<input type="hidden" name="status" value={inst.status === 'active' ? 'suspended' : 'active'} />
 							<button type="submit" class="font-medium text-indigo-600 hover:underline">
@@ -85,12 +85,12 @@
 	<form
 		method="POST"
 		action="?/create"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			return async ({ update }) => {
 				await update();
 				modalOpen = false;
 			};
-		}}
+		})}
 		class="space-y-4"
 	>
 		<div>

@@ -63,6 +63,10 @@ export const users = pgTable(
 		failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
 		lockedUntil: timestamp('locked_until', { withTimezone: true }),
 		passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+		mustChangePassword: boolean('must_change_password').notNull().default(false),
+		approvedAt: timestamp('approved_at', { withTimezone: true }),
+		approvedBy: uuid('approved_by'),
+		rejectionReason: text('rejection_reason'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},

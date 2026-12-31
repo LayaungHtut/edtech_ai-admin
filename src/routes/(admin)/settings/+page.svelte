@@ -28,8 +28,7 @@
 
 	<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
 		{#each data.settings as setting (setting.id)}
-			{@const isLockedCategory = ['security', 'ai', 'files'].includes(setting.category)}
-			<form method="POST" action="?/update" use:enhance class="rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
+			<form method="POST" action="?/update" {@attach enhance()} class="rounded-xl border border-gray-200 bg-white p-5 shadow-2xs">
 				<input type="hidden" name="key" value={setting.key} />
 				<div class="flex items-start justify-between gap-2">
 					<div>
@@ -39,7 +38,7 @@
 						</div>
 						<p class="mt-1 text-xs text-gray-500">{setting.description ?? ''}</p>
 					</div>
-					<Badge label={setting.category} tone={isLockedCategory ? 'danger' : 'info'} />
+					<Badge label={setting.category} tone={['security', 'ai', 'files'].includes(setting.category) ? 'danger' : 'info'} />
 				</div>
 
 				<textarea
@@ -51,7 +50,7 @@
 
 				<div class="mt-3 flex flex-wrap items-center justify-between gap-3">
 					<div class="flex items-center gap-4 text-xs text-gray-600">
-						{#if isLockedCategory}
+						{#if ['security', 'ai', 'files'].includes(setting.category)}
 							<span class="inline-flex items-center gap-1 font-medium text-red-700">
 								<Lock class="h-3.5 w-3.5" />
 								Non-overridable Platform Policy

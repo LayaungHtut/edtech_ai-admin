@@ -121,7 +121,7 @@
 		<form
 			method="POST"
 			action="?/createMaterial"
-			use:enhance
+			{@attach enhance()}
 			class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs"
 		>
 			<div class="flex items-center gap-2">
@@ -168,11 +168,10 @@
 		<div class="space-y-4 lg:col-span-2">
 			<div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
 				{#each modes as m (m.id)}
-					{@const modeCount = data.materials.filter((mat) => mat.teachingMode === m.id).length}
 					<div class="rounded-lg border border-gray-200 bg-white p-3 text-center shadow-2xs">
 						<div class="text-[11px] font-medium text-gray-500">{m.label}</div>
-						<div class="mt-1 font-mono text-lg font-semibold {modeCount > 0 ? 'text-indigo-600' : 'text-gray-400'}">
-							{modeCount}
+						<div class="mt-1 font-mono text-lg font-semibold {data.materials.filter((mat) => mat.teachingMode === m.id).length > 0 ? 'text-indigo-600' : 'text-gray-400'}">
+							{data.materials.filter((mat) => mat.teachingMode === m.id).length}
 						</div>
 					</div>
 				{/each}
@@ -204,7 +203,7 @@
 								</div>
 								<div class="flex gap-1.5">
 									{#if mat.status !== 'published'}
-										<form method="POST" action="?/updateStatus" use:enhance>
+										<form method="POST" action="?/updateStatus" {@attach enhance()}>
 											<input type="hidden" name="id" value={mat.id} />
 											<input type="hidden" name="status" value="published" />
 											<button type="submit" class="rounded-md bg-green-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-green-700">
@@ -212,7 +211,7 @@
 											</button>
 										</form>
 									{:else}
-										<form method="POST" action="?/updateStatus" use:enhance>
+										<form method="POST" action="?/updateStatus" {@attach enhance()}>
 											<input type="hidden" name="id" value={mat.id} />
 											<input type="hidden" name="status" value="archived" />
 											<button type="submit" class="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
@@ -276,7 +275,7 @@
 				<AlertTriangle class="h-4 w-4 text-amber-600" />
 				<h2 class="text-sm font-semibold text-gray-900">Misconception Tags ({data.misconceptionTags.length})</h2>
 			</div>
-			<form method="POST" action="?/createMisconception" use:enhance class="mb-4 grid grid-cols-2 gap-2">
+			<form method="POST" action="?/createMisconception" {@attach enhance()} class="mb-4 grid grid-cols-2 gap-2">
 				<input type="hidden" name="conceptId" value={data.selectedConceptId} />
 				<input name="code" required placeholder="Code (e.g. SIGN-ERR)" class="rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-xs" />
 				<input name="name" required placeholder="Misconception Name" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" />

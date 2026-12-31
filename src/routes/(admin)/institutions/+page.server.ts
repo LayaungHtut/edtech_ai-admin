@@ -58,17 +58,28 @@ export const actions: Actions = {
 			return fail(400, { error: parsed.error.issues[0]?.message ?? 'Invalid institution data.' });
 		}
 
-		const [created] = await db
-			.insert(institutions)
-			.values({
-				name: parsed.data.name,
-				slug: parsed.data.slug,
-				type: parsed.data.type,
-				country: parsed.data.country,
-				timezone: parsed.data.timezone,
-				contactEmail: parsed.data.contactEmail || null
-			})
-			.returning();
+		let created;
+		try {
+			[created] = await db
+				.insert(institutions)
+				.values({
+					name: parsed.data.name,
+					slug: parsed.data.slug,
+					type: parsed.data.type,
+					country: parsed.data.country,
+					timezone: parsed.data.timezone,
+					contactEmail: parsed.data.contactEmail || null
+				})
+				.returning();
+		} catch (err) {
+			const pgCode =
+				(err as { code?: string; cause?: { code?: string } })?.code ??
+				(err as { cause?: { code?: string } })?.cause?.code;
+			if (pgCode === '23505') {
+				return fail(409, { error: 'An institution with this slug already exists.' });
+			}
+			throw err;
+		}
 
 		await recordAuditLog({
 			actorUserId: actor.id,

@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ShieldCheck, Lock, Mail, AlertCircle } from 'lucide-svelte';
+	import { ShieldCheck, Lock, Mail, AlertCircle, Eye, EyeOff } from 'lucide-svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let submitting = $state(false);
+	let showPassword = $state(false);
 </script>
 
 <svelte:head>
@@ -35,13 +36,13 @@
 
 		<form
 			method="POST"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				submitting = true;
 				return async ({ update }) => {
 					await update();
 					submitting = false;
 				};
-			}}
+			})}
 			class="space-y-4"
 		>
 			<input type="hidden" name="next" value={data.next} />
@@ -77,12 +78,25 @@
 					<input
 						id="password"
 						name="password"
-						type="password"
+						type={showPassword ? 'text' : 'password'}
 						required
 						autocomplete="current-password"
 						placeholder="••••••••••••"
-						class="w-full rounded-lg border border-gray-300 py-2 pr-3 pl-9 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+						class="w-full rounded-lg border border-gray-300 py-2 pr-10 pl-9 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
 					/>
+					<button
+						type="button"
+						onclick={() => (showPassword = !showPassword)}
+						aria-label={showPassword ? 'Hide password' : 'Show password'}
+						aria-pressed={showPassword}
+						class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-gray-400 transition hover:text-gray-600"
+					>
+						{#if showPassword}
+							<EyeOff class="h-4 w-4" />
+						{:else}
+							<Eye class="h-4 w-4" />
+						{/if}
+					</button>
 				</div>
 			</div>
 

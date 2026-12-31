@@ -148,12 +148,11 @@
 	<!-- KPI Grid -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 		{#each kpiCards as card (card.label)}
-			{@const Icon = card.icon}
 			<div class="rounded-xl border border-gray-200 bg-white p-4 shadow-2xs">
 				<div class="flex items-center justify-between">
 					<span class="text-xs font-medium text-gray-500">{card.label}</span>
 					<div class="flex h-8 w-8 items-center justify-center rounded-lg {card.accent}">
-						<Icon class="h-4 w-4" />
+						<card.icon class="h-4 w-4" />
 					</div>
 				</div>
 				<div class="mt-3 font-mono text-2xl font-semibold text-gray-900">

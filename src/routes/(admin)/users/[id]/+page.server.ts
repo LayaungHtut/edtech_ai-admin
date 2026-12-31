@@ -19,7 +19,8 @@ import {
 	requirePermission,
 	SYSTEM_ROLE_SLUGS
 } from '#lib/server/auth/rbac';
-import { revokeSessionById } from '#lib/server/auth/session';
+import { generateTemporaryPassword, hashPassword } from '#lib/server/auth/password';
+import { revokeAllUserSessions, revokeSessionById } from '#lib/server/auth/session';
 import { recordAuditLog } from '#lib/server/audit/logger';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -292,5 +293,63 @@ export const actions: Actions = {
 		});
 
 		return { success: true, message: 'Session revoked.' };
+	},
+
+	issueTemporaryPassword: async ({ locals, params }) => {
+		const actor = requirePermission(locals, PERMISSIONS.USERS_WRITE);
+
+		const [target] = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(eq(users.id, params.id))
+			.limit(1);
+		if (!target) return fail(404, { error: 'User not found.' });
+
+		const targetRoles = await db
+			.select({ hierarchyRank: roles.hierarchyRank })
+			.from(userRoles)
+			.innerJoin(roles, eq(roles.id, userRoles.roleId))
+			.where(eq(userRoles.userId, target.id));
+
+		const maxTargetRank = targetRoles.reduce((m, r) => Math.max(m, r.hierarchyRank), 0);
+		const rankCheck = canManageRoleRank(actor, maxTargetRank);
+		if (!rankCheck.allowed) {
+			return fail(403, { error: rankCheck.reason });
+		}
+
+		const tempPassword = generateTemporaryPassword(14);
+		const passwordHash = await hashPassword(tempPassword);
+		const now = new Date();
+
+		await db
+			.update(users)
+			.set({
+				passwordHash,
+				mustChangePassword: true,
+				failedLoginAttempts: 0,
+				lockedUntil: null,
+				updatedAt: now
+			})
+			.where(eq(users.id, target.id));
+
+		await revokeAllUserSessions(target.id, 'temp_password_issued');
+
+		await recordAuditLog({
+			actorUserId: actor.id,
+			actorRole: actor.roles[0]?.slug ?? null,
+			action: 'user.temp_password.issued',
+			resourceType: 'user',
+			resourceId: target.id,
+			after: { mustChangePassword: true },
+			ipAddress: locals.clientIp,
+			userAgent: locals.userAgent,
+			correlationId: locals.correlationId
+		});
+
+		return {
+			success: true,
+			message: `Issued new temporary password for ${target.email}. All existing sessions were revoked.`,
+			issuedTempPassword: tempPassword
+		};
 	}
 };

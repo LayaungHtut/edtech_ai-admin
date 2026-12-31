@@ -26,10 +26,21 @@
 				</h1>
 				<p class="font-mono text-xs text-gray-500">{data.target.email}</p>
 			</div>
-			<Badge
-				label={data.target.status}
-				tone={data.target.status === 'active' ? 'success' : 'danger'}
-			/>
+			<div class="flex items-center gap-2">
+				<form method="POST" action="?/issueTemporaryPassword" {@attach enhance()}>
+					<button
+						type="submit"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+					>
+						<KeyRound class="h-3.5 w-3.5" />
+						Issue Temporary Password
+					</button>
+				</form>
+				<Badge
+					label={data.target.status}
+					tone={data.target.status === 'active' ? 'success' : 'danger'}
+				/>
+			</div>
 		</div>
 	</div>
 
@@ -43,6 +54,15 @@
 			{form.message}
 		</div>
 	{/if}
+	{#if form?.issuedTempPassword}
+		<div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-950">
+			<div class="font-semibold">One-Time Temporary Password (never logged):</div>
+			<div class="mt-1 font-mono text-sm font-bold">{form.issuedTempPassword}</div>
+			<p class="mt-1 text-indigo-800">
+				Share securely with {data.target.email}. They will be prompted to change it on next login.
+			</p>
+		</div>
+	{/if}
 
 	<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 		<!-- Profile Edit -->
@@ -51,7 +71,7 @@
 				<UserPen class="h-4 w-4 text-indigo-600" />
 				<h2 class="text-sm font-semibold text-gray-900">Profile Details</h2>
 			</div>
-			<form method="POST" action="?/updateProfile" use:enhance class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+			<form method="POST" action="?/updateProfile" {@attach enhance()} class="grid grid-cols-1 gap-3 sm:grid-cols-4">
 				<div>
 					<label for="firstName" class="mb-1 block text-xs font-medium text-gray-700">First Name</label>
 					<input id="firstName" name="firstName" required value={data.target.firstName ?? ''} class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
@@ -89,7 +109,7 @@
 							<div class="text-sm font-medium text-gray-900">{ar.name}</div>
 							<div class="font-mono text-xs text-gray-500">Rank {ar.hierarchyRank}</div>
 						</div>
-						<form method="POST" action="?/revokeRole" use:enhance>
+						<form method="POST" action="?/revokeRole" {@attach enhance()}>
 							<input type="hidden" name="assignmentId" value={ar.assignmentId} />
 							<button type="submit" class="text-xs font-medium text-red-600 hover:text-red-700">
 								Revoke
@@ -99,7 +119,7 @@
 				{/each}
 			</div>
 
-			<form method="POST" action="?/assignRole" use:enhance class="mt-4 flex gap-2">
+			<form method="POST" action="?/assignRole" {@attach enhance()} class="mt-4 flex gap-2">
 				<select name="roleSlug" class="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm">
 					{#each data.allRoles as r (r.id)}
 						<option value={r.slug}>{r.name} (Rank {r.hierarchyRank})</option>
@@ -131,7 +151,7 @@
 						{#if s.revokedAt}
 							<Badge label="Revoked" tone="neutral" />
 						{:else}
-							<form method="POST" action="?/revokeSession" use:enhance>
+							<form method="POST" action="?/revokeSession" {@attach enhance()}>
 								<input type="hidden" name="sessionId" value={s.id} />
 								<button type="submit" class="text-xs font-medium text-red-600 hover:underline">
 									Revoke
@@ -159,19 +179,18 @@
 			</div>
 			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.allPermissions as perm (perm.id)}
-					{@const granted = permKeySet.has(`${primaryRoleId}:${perm.id}`)}
-					<form method="POST" action="?/toggleRolePermission" use:enhance class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
+					<form method="POST" action="?/toggleRolePermission" {@attach enhance()} class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
 						<input type="hidden" name="roleId" value={primaryRoleId} />
 						<input type="hidden" name="permissionId" value={perm.id} />
-						<input type="hidden" name="grant" value={String(!granted)} />
+						<input type="hidden" name="grant" value={String(!permKeySet.has(`${primaryRoleId}:${perm.id}`))} />
 						<span class="font-mono text-gray-800">{perm.code}</span>
 						<button
 							type="submit"
-							class="rounded px-2 py-0.5 font-medium {granted
+							class="rounded px-2 py-0.5 font-medium {permKeySet.has(`${primaryRoleId}:${perm.id}`)
 								? 'bg-green-100 text-green-800 hover:bg-green-200'
 								: 'bg-gray-200 text-gray-600 hover:bg-gray-300'}"
 						>
-							{granted ? 'Granted' : 'Grant'}
+							{permKeySet.has(`${primaryRoleId}:${perm.id}`) ? 'Granted' : 'Grant'}
 						</button>
 					</form>
 				{/each}

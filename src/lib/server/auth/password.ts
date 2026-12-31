@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
@@ -90,4 +90,36 @@ export function validatePasswordStrength(password: string): PasswordPolicyResult
 		errors.push('Password must include at least one symbol.');
 	}
 	return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Generates a cryptographically strong temporary password guaranteed to satisfy
+ * validatePasswordStrength() (uppercase, lowercase, digit, symbol, length >= 12).
+ */
+export function generateTemporaryPassword(length = 14): string {
+	const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+	const lower = 'abcdefghijkmnopqrstuvwxyz';
+	const digits = '23456789';
+	const symbols = '!@#$%^&*-_';
+	const all = upper + lower + digits + symbols;
+
+	const targetLength = Math.max(12, length);
+	const chars = [
+		upper[randomInt(upper.length)],
+		lower[randomInt(lower.length)],
+		digits[randomInt(digits.length)],
+		symbols[randomInt(symbols.length)]
+	];
+
+	while (chars.length < targetLength) {
+		chars.push(all[randomInt(all.length)]);
+	}
+
+	// Fisher-Yates shuffle using crypto.randomInt
+	for (let i = chars.length - 1; i > 0; i--) {
+		const j = randomInt(i + 1);
+		[chars[i], chars[j]] = [chars[j], chars[i]];
+	}
+
+	return chars.join('');
 }

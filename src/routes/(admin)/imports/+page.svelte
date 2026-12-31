@@ -34,7 +34,7 @@
 			method="POST"
 			action="?/upload"
 			enctype="multipart/form-data"
-			use:enhance
+			{@attach enhance()}
 			class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs"
 		>
 			<div class="flex items-center gap-2">
@@ -105,7 +105,7 @@
 						</p>
 					</div>
 					{#if data.activeImportId}
-						<form method="POST" action="?/analyzeWithAI" use:enhance>
+						<form method="POST" action="?/analyzeWithAI" {@attach enhance()}>
 							<input type="hidden" name="importId" value={data.activeImportId} />
 							<button type="submit" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
 								Run AI Proposal Assist
@@ -124,7 +124,7 @@
 				{:else}
 					<div class="mt-4 space-y-4">
 						{#each data.reviewItems as item (item.id)}
-							<form method="POST" action="?/reviewItem" use:enhance class="rounded-lg border border-gray-200 p-4">
+							<form method="POST" action="?/reviewItem" {@attach enhance()} class="rounded-lg border border-gray-200 p-4">
 								<input type="hidden" name="itemId" value={item.id} />
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<div class="flex items-center gap-2">

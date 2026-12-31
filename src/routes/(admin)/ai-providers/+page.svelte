@@ -94,14 +94,14 @@
 							</td>
 							<td class="px-4 py-3 text-right">
 								<div class="inline-flex items-center gap-2">
-									<form method="POST" action="?/healthCheck" use:enhance>
+									<form method="POST" action="?/healthCheck" {@attach enhance()}>
 										<input type="hidden" name="id" value={cfg.id} />
 										<button type="submit" class="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
 											<Activity class="h-3 w-3" />
 											Health
 										</button>
 									</form>
-									<form method="POST" action="?/toggleEnabled" use:enhance>
+									<form method="POST" action="?/toggleEnabled" {@attach enhance()}>
 										<input type="hidden" name="id" value={cfg.id} />
 										<input type="hidden" name="isEnabled" value={String(!cfg.isEnabled)} />
 										<button type="submit" class="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium {cfg.isEnabled ? 'text-amber-700 hover:bg-amber-50' : 'text-green-700 hover:bg-green-50'}">
@@ -159,12 +159,12 @@
 	<form
 		method="POST"
 		action="?/createConfig"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			return async ({ update }) => {
 				await update();
 				modalOpen = false;
 			};
-		}}
+		})}
 		class="space-y-3"
 	>
 		<input name="name" required placeholder="Route Name" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />

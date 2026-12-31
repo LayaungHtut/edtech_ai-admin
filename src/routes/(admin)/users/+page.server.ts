@@ -16,7 +16,11 @@ import {
 	requirePermission,
 	SYSTEM_ROLE_SLUGS
 } from '#lib/server/auth/rbac';
-import { hashPassword, validatePasswordStrength } from '#lib/server/auth/password';
+import {
+	generateTemporaryPassword,
+	hashPassword,
+	validatePasswordStrength
+} from '#lib/server/auth/password';
 import { revokeAllUserSessions } from '#lib/server/auth/session';
 import { recordAuditLog } from '#lib/server/audit/logger';
 import { createUserSchema, updateUserStatusSchema } from '#lib/schemas';
@@ -61,13 +65,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				: users.createdAt;
 	const orderExpr = sortDir === 'asc' ? asc(orderColumn) : desc(orderColumn);
 
-	const [rows, [{ total }], allRoles, allInstitutions, allUserRoles, allMemberships] =
+	const [rows, [{ total }], pendingRows, allRoles, allInstitutions, allUserRoles, allMemberships] =
 		await Promise.all([
 			db
 				.select({
 					id: users.id,
 					email: users.email,
 					status: users.status,
+					mustChangePassword: users.mustChangePassword,
 					createdAt: users.createdAt,
 					lastLoginAt: users.lastLoginAt,
 					firstName: profiles.firstName,
@@ -85,6 +90,20 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				.from(users)
 				.leftJoin(profiles, eq(profiles.userId, users.id))
 				.where(whereClause),
+			db
+				.select({
+					id: users.id,
+					email: users.email,
+					createdAt: users.createdAt,
+					firstName: profiles.firstName,
+					lastName: profiles.lastName,
+					displayName: profiles.displayName
+				})
+				.from(users)
+				.leftJoin(profiles, eq(profiles.userId, users.id))
+				.where(eq(users.status, 'pending_verification'))
+				.orderBy(asc(users.createdAt))
+				.limit(50),
 			db.select().from(roles).orderBy(desc(roles.hierarchyRank)),
 			db.select({ id: institutions.id, name: institutions.name }).from(institutions).orderBy(asc(institutions.name)),
 			db
@@ -128,8 +147,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		enriched = enriched.filter((u) => u.roles.some((r) => r.slug === roleSlug));
 	}
 
+	const pendingSignups = pendingRows.map((u) => ({
+		...u,
+		name: u.displayName || `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.email,
+		roles: rolesByUser.get(u.id) ?? [],
+		institutionName: instByUser.get(u.id) ?? '—'
+	}));
+
 	return {
 		users: enriched,
+		pendingSignups,
 		roles: allRoles,
 		institutions: allInstitutions,
 		filters: { q, status, role: roleSlug, sort: sortBy, dir: sortDir },
@@ -149,7 +176,9 @@ export const actions: Actions = {
 
 		const parsed = createUserSchema.safeParse({
 			email: fd.get('email'),
-			password: fd.get('password'),
+			password: String(fd.get('password') ?? ''),
+			autoGeneratePassword: fd.get('autoGeneratePassword') === 'on',
+			mustChangePassword: fd.get('mustChangePassword') !== 'off',
 			firstName: fd.get('firstName'),
 			lastName: fd.get('lastName'),
 			displayName: fd.get('displayName') || undefined,
@@ -161,7 +190,12 @@ export const actions: Actions = {
 			return fail(400, { error: parsed.error.issues[0]?.message ?? 'Invalid user details.' });
 		}
 
-		const strength = validatePasswordStrength(parsed.data.password);
+		const rawPassword =
+			parsed.data.autoGeneratePassword || !parsed.data.password.trim()
+				? generateTemporaryPassword(14)
+				: parsed.data.password;
+
+		const strength = validatePasswordStrength(rawPassword);
 		if (!strength.valid) {
 			return fail(400, { error: strength.errors.join(' ') });
 		}
@@ -189,16 +223,33 @@ export const actions: Actions = {
 			return fail(409, { error: 'A user with this email already exists.' });
 		}
 
-		const passwordHash = await hashPassword(parsed.data.password);
-		const [created] = await db
-			.insert(users)
-			.values({
-				email: parsed.data.email,
-				passwordHash,
-				status: 'active',
-				emailVerifiedAt: new Date()
-			})
-			.returning({ id: users.id });
+		const now = new Date();
+		const passwordHash = await hashPassword(rawPassword);
+
+		let created: { id: string };
+		try {
+			const [row] = await db
+				.insert(users)
+				.values({
+					email: parsed.data.email,
+					passwordHash,
+					status: 'active',
+					emailVerifiedAt: now,
+					approvedAt: now,
+					approvedBy: actor.id,
+					mustChangePassword: parsed.data.mustChangePassword
+				})
+				.returning({ id: users.id });
+			created = row;
+		} catch (err) {
+			const pgCode =
+				(err as { code?: string; cause?: { code?: string } })?.code ??
+				(err as { cause?: { code?: string } })?.cause?.code;
+			if (pgCode === '23505' || (err instanceof Error && err.message.includes('users_email_unique_idx'))) {
+				return fail(409, { error: 'A user with this email already exists.' });
+			}
+			throw err;
+		}
 
 		await db.insert(profiles).values({
 			userId: created.id,
@@ -239,13 +290,120 @@ export const actions: Actions = {
 			action: 'user.created',
 			resourceType: 'user',
 			resourceId: created.id,
-			after: { email: parsed.data.email, role: targetRole.slug },
+			after: {
+				email: parsed.data.email,
+				role: targetRole.slug,
+				mustChangePassword: parsed.data.mustChangePassword
+			},
 			ipAddress: locals.clientIp,
 			userAgent: locals.userAgent,
 			correlationId: locals.correlationId
 		});
 
-		return { success: true, message: `User ${parsed.data.email} created.` };
+		return {
+			success: true,
+			message: `${targetRole.name} account created for ${parsed.data.email}.`,
+			createdCredentials: {
+				email: parsed.data.email,
+				temporaryPassword: rawPassword,
+				roleName: targetRole.name,
+				mustChangePassword: parsed.data.mustChangePassword
+			}
+		};
+	},
+
+	approveSignup: async ({ request, locals }) => {
+		const actor = requirePermission(locals, PERMISSIONS.USERS_WRITE);
+		const fd = await request.formData();
+		const userId = String(fd.get('userId') ?? '').trim();
+		if (!userId) return fail(400, { error: 'User ID is required.' });
+
+		const [target] = await db
+			.select({ id: users.id, email: users.email, status: users.status })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1);
+		if (!target) return fail(404, { error: 'User not found.' });
+		if (target.status !== 'pending_verification') {
+			return fail(400, { error: 'User is not pending approval.' });
+		}
+
+		const now = new Date();
+		await db
+			.update(users)
+			.set({
+				status: 'active',
+				emailVerifiedAt: now,
+				approvedAt: now,
+				approvedBy: actor.id,
+				rejectionReason: null,
+				updatedAt: now
+			})
+			.where(eq(users.id, userId));
+
+		await db
+			.update(institutionMemberships)
+			.set({ status: 'active' })
+			.where(eq(institutionMemberships.userId, userId));
+
+		await recordAuditLog({
+			actorUserId: actor.id,
+			actorRole: actor.roles[0]?.slug ?? null,
+			action: 'user.signup.approved',
+			resourceType: 'user',
+			resourceId: userId,
+			before: { status: target.status },
+			after: { status: 'active', approvedBy: actor.id },
+			ipAddress: locals.clientIp,
+			userAgent: locals.userAgent,
+			correlationId: locals.correlationId
+		});
+
+		return { success: true, message: `Approved signup for ${target.email}.` };
+	},
+
+	rejectSignup: async ({ request, locals }) => {
+		const actor = requirePermission(locals, PERMISSIONS.USERS_WRITE);
+		const fd = await request.formData();
+		const userId = String(fd.get('userId') ?? '').trim();
+		const reason = String(fd.get('reason') ?? '').trim() || 'Signup request declined by administrator';
+		if (!userId) return fail(400, { error: 'User ID is required.' });
+
+		const [target] = await db
+			.select({ id: users.id, email: users.email, status: users.status })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1);
+		if (!target) return fail(404, { error: 'User not found.' });
+
+		const now = new Date();
+		await db
+			.update(users)
+			.set({
+				status: 'deactivated',
+				rejectionReason: reason,
+				suspendedAt: now,
+				suspendedReason: reason,
+				updatedAt: now
+			})
+			.where(eq(users.id, userId));
+
+		await revokeAllUserSessions(userId, 'signup_rejected');
+
+		await recordAuditLog({
+			actorUserId: actor.id,
+			actorRole: actor.roles[0]?.slug ?? null,
+			action: 'user.signup.rejected',
+			resourceType: 'user',
+			resourceId: userId,
+			before: { status: target.status },
+			after: { status: 'deactivated', rejectionReason: reason },
+			ipAddress: locals.clientIp,
+			userAgent: locals.userAgent,
+			correlationId: locals.correlationId
+		});
+
+		return { success: true, message: `Declined signup for ${target.email}.` };
 	},
 
 	toggleStatus: async ({ request, locals }) => {

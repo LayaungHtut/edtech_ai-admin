@@ -88,18 +88,25 @@
 
 		<nav aria-label="Primary admin navigation" class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
 			{#each navItems as item (item.href)}
-				{@const Icon = item.icon}
-				{@const active = isActive(item.href)}
 				<a
 					href={item.href}
 					onclick={() => (mobileOpen = false)}
-					class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {active
+					class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {isActive(
+						item.href
+					)
 						? 'bg-indigo-50 text-indigo-700'
 						: 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}"
-					aria-current={active ? 'page' : undefined}
+					aria-current={isActive(item.href) ? 'page' : undefined}
 				>
-					<Icon class="h-4 w-4 shrink-0 {active ? 'text-indigo-600' : 'text-gray-400'}" />
-					<span>{item.label}</span>
+					<item.icon
+						class="h-4 w-4 shrink-0 {isActive(item.href) ? 'text-indigo-600' : 'text-gray-400'}"
+					/>
+					<span class="flex-1">{item.label}</span>
+					{#if item.href === '/users' && data.pendingApprovalsCount > 0}
+						<span class="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-800">
+							{data.pendingApprovalsCount}
+						</span>
+					{/if}
 				</a>
 			{/each}
 		</nav>

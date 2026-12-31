@@ -58,3 +58,21 @@ Example: `admin.edtech.example.com`, `teacher.edtech.example.com`, `student.edte
 
 - **Rate Limiting**: Sliding-window rate limiter on `/login`, `/reset-password`, `/api/imports/upload`, and `/api/ai/*` keyed by IP + normalized email/user ID.
 - **CSRF Protection**: SvelteKit's built-in `Origin` header check is enabled for all state-changing `POST`/`PUT`/`PATCH`/`DELETE` requests, combined with `SameSite=Lax` cookies.
+
+---
+
+## 6. Teacher & Student Onboarding, Signup Approval & Temporary Passwords
+
+Because Admin, Teacher (`edtech_ai_teacher`), and Student (`edtech_ai_student`) share one canonical Neon PostgreSQL database:
+
+1. **Self-Signup Pending Admin Approval**:
+   - When a teacher or student signs up in the Teacher or Student app, that app inserts into `users` with `status = 'pending_verification'`, creates `profiles`, assigns the `teacher` or `student` role in `user_roles`, and optionally inserts `institution_memberships` with `status = 'invited'`.
+   - Login in Teacher/Student apps MUST block accounts where `users.status !== 'active'`.
+   - In the Admin Console (`/users`), administrators see all pending signups in the **Pending Approvals** queue and can:
+     - **Approve**: Sets `users.status = 'active'`, `approved_at = NOW()`, `approved_by = admin.id`, `email_verified_at = NOW()`, activates `institution_memberships`, and records `user.signup.approved` in `audit_logs`.
+     - **Reject**: Sets `users.status = 'deactivated'`, `rejection_reason`, `suspended_at = NOW()`, revokes any sessions, and records `user.signup.rejected` in `audit_logs`.
+2. **Admin-Provisioned Teacher & Student Accounts (Temporary Password)**:
+   - Administrators can directly create Teacher or Student accounts from `/users` using either a manually specified temporary password or an auto-generated cryptographically strong temporary password.
+   - `users.must_change_password` is set to `true` (and `status = 'active'`, `approved_at = NOW()`, `approved_by = admin.id`).
+   - Teacher and Student apps inspect `users.must_change_password === true` upon login and prompt the user to set a personal password before accessing the app (setting `must_change_password = false` and `password_changed_at = NOW()`).
+   - Administrators can also issue a new temporary password for an existing user from `/users/[id]`, which revokes all active sessions and sets `must_change_password = true`.

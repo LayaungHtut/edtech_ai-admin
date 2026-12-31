@@ -37,7 +37,7 @@
 		{/if}
 
 		{#if data.token}
-			<form method="POST" action="?/completeReset" use:enhance class="space-y-4">
+			<form method="POST" action="?/completeReset" {@attach enhance()} class="space-y-4">
 				<input type="hidden" name="token" value={data.token} />
 				<div>
 					<label for="newPassword" class="mb-1.5 block text-sm font-medium text-gray-700">
@@ -63,7 +63,7 @@
 				</button>
 			</form>
 		{:else}
-			<form method="POST" action="?/requestReset" use:enhance class="space-y-4">
+			<form method="POST" action="?/requestReset" {@attach enhance()} class="space-y-4">
 				<div>
 					<label for="email" class="mb-1.5 block text-sm font-medium text-gray-700">
 						Administrator Email

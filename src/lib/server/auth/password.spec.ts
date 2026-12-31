@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, validatePasswordStrength, verifyPassword } from './password';
+import {
+	generateTemporaryPassword,
+	hashPassword,
+	validatePasswordStrength,
+	verifyPassword
+} from './password';
 
 describe('password hashing & policy', () => {
 	it('hashes and verifies a valid password with unique salts', async () => {
@@ -20,5 +25,11 @@ describe('password hashing & policy', () => {
 		expect(validatePasswordStrength('short').valid).toBe(false);
 		expect(validatePasswordStrength('alllowercase123!').valid).toBe(false);
 		expect(validatePasswordStrength('StrongPassw0rd!').valid).toBe(true);
+	});
+
+	it('generates strong temporary passwords that satisfy policy', () => {
+		const temp = generateTemporaryPassword();
+		expect(temp.length).toBeGreaterThanOrEqual(12);
+		expect(validatePasswordStrength(temp).valid).toBe(true);
 	});
 });
