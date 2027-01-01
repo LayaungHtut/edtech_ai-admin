@@ -47,6 +47,10 @@
 | `/api/ai/providers/[id]/health` | `POST` | `ai.manage` | Run live server-side health check against OpenRouter/Groq |
 | `/api/analytics/export` | `GET` | `analytics.export` | Stream permission-checked, filter-scoped CSV report |
 | `/api/audit-logs` | `GET` | `audit.read` | Paginated, filterable read-only audit log explorer |
+| `/reasoning?/saveChapterConfig` | `POST` (Form Action) | `chapter_config.write` | Create/update canonical chapter Foundation ↔ Maze assessment mappings |
+| `/reasoning?/createModel` | `POST` (Form Action) | `reasoning_model.write` | Create a new draft reasoning model container + v1 draft version |
+| `/reasoning?/upsertDraftNode` | `POST` (Form Action) | `reasoning_model.write` | Create/edit a node in a `draft` model version (published versions are immutable) |
+| `/reasoning?/reviewProposal` | `POST` (Form Action) | `reasoning_global.approve` | Atomically approve (publish new version + enqueue rechecks), reject, request revision, or mark no change |
 
 ---
 
@@ -59,4 +63,10 @@
 | `teaching_materials`, `concept_explanations` (`source_scope = 'canonical'`) | Read/Write/Publish | Read-only (`status = 'published'`) | Read-only (`status = 'published'`) |
 | `teaching_materials`, `assessments` (`source_scope = 'teacher'`) | Read/Moderate | Read/Write (own classrooms) | Read-only (enrolled classrooms) |
 | `mastery_records`, `mistake_records`, `practice_sessions`, `retention_schedules` | Read-only (Analytics) | Read (own students) | Read/Write (own records via deterministic server logic) |
+| `chapter_assessment_configs` | Read/Write/Publish (global & classroom) | Read published + Write classroom-scoped overrides (within platform policy) | Read-only (`publication_status = 'published'`) |
+| `assessment_question_revisions` | Read/Create immutable snapshots | Create immutable snapshots for own questions; Read published | Never expose answer keys/solutions while attempt `in_progress` |
+| `source_documents`, `source_locators` | Read/Write/Verify | Upload & propose unverified sources/locators (never auto-published) | Read verified source citations only (no raw uploads) |
+| `reasoning_models`, `reasoning_model_versions`, `reasoning_node_revisions`, `reasoning_node_relationships` | Read/Write drafts + Atomic Publish via proposal governance | Read published global models; draft/review classroom-scoped models only (NEVER approve/publish global) | Read-only (`status = 'published'`) |
+| `question_classification_reports`, `classification_node_links` | Read/Inspect + Flag `is_outdated` on publish | Create AI/manual classification reports & reverse links for own questions | Read-only (published educational explanations only, never unreleased keys) |
+| `reasoning_model_proposals`, `classification_recheck_queue` | Review/Approve/Reject global proposals + Enqueue & monitor rechecks | Create proposals (`pending`); resolve rechecks for own questions (NEVER approve global) | No access |
 | `audit_logs` | Append + Read | Append only | Append only |

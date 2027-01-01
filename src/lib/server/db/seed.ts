@@ -8,6 +8,7 @@ import * as schema from './schema';
 import { hashPassword } from '../auth/password';
 import { SYSTEM_ROLE_SLUGS } from '../auth/rbac';
 import { bootstrapSystemMetadata } from './seed-system';
+import { seedMilestone1MmG12Ch05 } from './seed-milestone1-mm-g12-ch05';
 
 /**
  * DEVELOPMENT-ONLY seed script.
@@ -289,6 +290,8 @@ async function runDevSeed() {
 			}
 		]);
 	}
+
+	await seedMilestone1MmG12Ch05(adminId);
 
 	console.log('Development seed completed successfully.');
 	console.log('Dev login: superadmin@edtech.local / AdminDev#2026!');

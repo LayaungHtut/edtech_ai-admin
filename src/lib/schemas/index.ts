@@ -198,3 +198,41 @@ export const proposalReviewDecisionSchema = z.object({
 	decision: z.enum(['approved', 'rejected', 'revision_requested', 'no_change_needed']),
 	reviewerComment: z.string().trim().min(3, 'Please provide a concise reviewer comment.').max(2000)
 });
+
+export const createReasoningModelSchema = z.object({
+	code: z
+		.string()
+		.trim()
+		.min(3)
+		.max(60)
+		.regex(/^[A-Z0-9-]+$/, 'Model code must be uppercase alphanumeric with hyphens.'),
+	title: z.string().trim().min(3).max(180),
+	description: z.string().trim().max(2000).optional().default(''),
+	scope: z.enum(['global', 'classroom']).default('global'),
+	curriculumId: z.string().uuid().optional().nullable(),
+	subjectId: z.string().uuid().optional().nullable(),
+	classroomId: z.string().uuid().optional().nullable()
+});
+
+export const upsertReasoningNodeSchema = z.object({
+	modelVersionId: z.string().uuid(),
+	stableNodeId: z
+		.string()
+		.trim()
+		.min(3)
+		.max(80)
+		.regex(/^[A-Z0-9-]+$/, 'Stable node ID must be uppercase alphanumeric with hyphens.'),
+	title: z.string().trim().min(2).max(160),
+	kind: z.enum(['principle', 'method', 'condition', 'constraint', 'strategy']),
+	definition: z.string().trim().min(5).max(3000),
+	appliesWhenText: z.string().optional().default(''),
+	doesNotApplyWhenText: z.string().optional().default(''),
+	recognitionPrompt: z.string().trim().max(500).optional().nullable(),
+	choicesJsonText: z.string().optional().default('[]'),
+	allowsTerminalClassification: z.boolean().default(false),
+	sourceLocatorId: z.string().uuid().optional().nullable(),
+	evidenceRole: z
+		.enum(['definition', 'application_example', 'teacher_extension'])
+		.default('definition'),
+	changeReason: z.string().trim().min(3).max(1000)
+});

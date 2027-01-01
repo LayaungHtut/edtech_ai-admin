@@ -1,11 +1,13 @@
 import { fail } from '@sveltejs/kit';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import {
+	assessmentQuestions,
 	assessments,
 	chapterAssessmentConfigs,
 	chapters,
+	classificationNodeLinks,
 	classificationRecheckQueue,
 	classrooms,
 	curricula,
@@ -16,10 +18,18 @@ import {
 	reasoningNodeRelationships,
 	reasoningNodeRevisions,
 	sourceDocuments,
-	sourceLocators
+	sourceLocators,
+	subjects,
+	type ReasoningNodeChoice,
+	type ReasoningNodeSourceRef
 } from '#lib/server/db/schema';
 import { hasPermission, PERMISSIONS, requirePermission } from '#lib/server/auth/rbac';
-import { chapterAssessmentConfigSchema, proposalReviewDecisionSchema } from '#lib/schemas';
+import {
+	chapterAssessmentConfigSchema,
+	createReasoningModelSchema,
+	proposalReviewDecisionSchema,
+	upsertReasoningNodeSchema
+} from '#lib/schemas';
 import { executeProposalReview } from '#lib/server/reasoning/governance';
 import { recordAuditLog } from '#lib/server/audit/logger';
 
@@ -32,6 +42,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		configs,
 		allChapters,
 		allCurricula,
+		allSubjects,
 		allClassrooms,
 		allAssessments,
 		models,
@@ -40,11 +51,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		sources,
 		locators,
 		rechecks,
-		outdatedReports
+		recentReports,
+		nodeLinks
 	] = await Promise.all([
 		db.select().from(chapterAssessmentConfigs).orderBy(desc(chapterAssessmentConfigs.updatedAt)),
 		db.select({ id: chapters.id, code: chapters.code, title: chapters.title }).from(chapters).orderBy(asc(chapters.code)),
 		db.select({ id: curricula.id, code: curricula.code, name: curricula.name }).from(curricula).orderBy(asc(curricula.name)),
+		db.select({ id: subjects.id, code: subjects.code, name: subjects.name }).from(subjects).orderBy(asc(subjects.name)),
 		db.select({ id: classrooms.id, name: classrooms.name }).from(classrooms).orderBy(asc(classrooms.name)),
 		db
 			.select({
@@ -66,24 +79,52 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.select({
 				id: questionClassificationReports.id,
 				questionId: questionClassificationReports.questionId,
+				questionPrompt: assessmentQuestions.promptMarkdown,
+				modelId: questionClassificationReports.modelId,
 				modelVersionId: questionClassificationReports.modelVersionId,
+				origin: questionClassificationReports.origin,
+				aiProvider: questionClassificationReports.aiProvider,
+				aiModelId: questionClassificationReports.aiModelId,
 				coverageStatus: questionClassificationReports.coverageStatus,
+				coverageExplanation: questionClassificationReports.coverageExplanation,
+				appliedNodesJson: questionClassificationReports.appliedNodesJson,
+				decisionPathJson: questionClassificationReports.decisionPathJson,
+				workedCheckMarkdown: questionClassificationReports.workedCheckMarkdown,
 				isOutdated: questionClassificationReports.isOutdated,
 				outdatedReason: questionClassificationReports.outdatedReason,
+				reviewState: questionClassificationReports.reviewState,
+				reviewerComment: questionClassificationReports.reviewerComment,
 				createdAt: questionClassificationReports.createdAt
 			})
 			.from(questionClassificationReports)
-			.where(eq(questionClassificationReports.isOutdated, true))
+			.leftJoin(assessmentQuestions, eq(assessmentQuestions.id, questionClassificationReports.questionId))
 			.orderBy(desc(questionClassificationReports.createdAt))
-			.limit(40)
+			.limit(40),
+		db
+			.select({
+				reportId: classificationNodeLinks.reportId,
+				nodeRevisionId: classificationNodeLinks.nodeRevisionId,
+				stableNodeId: classificationNodeLinks.stableNodeId,
+				justification: classificationNodeLinks.justification,
+				questionId: questionClassificationReports.questionId,
+				questionPrompt: assessmentQuestions.promptMarkdown
+			})
+			.from(classificationNodeLinks)
+			.innerJoin(
+				questionClassificationReports,
+				eq(questionClassificationReports.id, classificationNodeLinks.reportId)
+			)
+			.leftJoin(assessmentQuestions, eq(assessmentQuestions.id, questionClassificationReports.questionId))
+			.limit(200)
 	]);
 
 	const activeModelId = selectedModelId || models[0]?.id || '';
 	const activeModel = models.find((m) => m.id === activeModelId) ?? null;
-	const activeVersionId =
-		activeModel?.currentPublishedVersionId ??
-		versions.find((v) => v.modelId === activeModelId)?.id ??
-		'';
+	const activeVersion =
+		versions.find((v) => v.id === activeModel?.currentPublishedVersionId) ??
+		versions.find((v) => v.modelId === activeModelId) ??
+		null;
+	const activeVersionId = activeVersion?.id ?? '';
 
 	const [activeNodes, activeEdges] = activeVersionId
 		? await Promise.all([
@@ -103,11 +144,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		configs,
 		chapters: allChapters,
 		curricula: allCurricula,
+		subjects: allSubjects,
 		classrooms: allClassrooms,
 		assessments: allAssessments,
 		models,
 		activeModelId,
 		activeVersionId,
+		activeVersionStatus: activeVersion?.status ?? null,
 		versions,
 		activeNodes,
 		activeEdges,
@@ -115,8 +158,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		sources,
 		locators,
 		rechecks,
-		outdatedReports,
+		recentReports,
+		nodeLinks,
 		canWriteChapterConfig: hasPermission(actor, PERMISSIONS.CHAPTER_CONFIG_WRITE),
+		canWriteReasoningModel:
+			hasPermission(actor, PERMISSIONS.REASONING_MODEL_WRITE) ||
+			hasPermission(actor, PERMISSIONS.REASONING_MODEL_PUBLISH),
 		canApproveGlobalModel:
 			hasPermission(actor, PERMISSIONS.REASONING_GLOBAL_APPROVE) &&
 			hasPermission(actor, PERMISSIONS.REASONING_MODEL_PUBLISH)
@@ -242,5 +289,205 @@ export const actions: Actions = {
 		}
 
 		return { success: true, message: result.message };
+	},
+
+	createModel: async ({ request, locals }) => {
+		const actor = requirePermission(locals, PERMISSIONS.REASONING_MODEL_WRITE);
+		const fd = await request.formData();
+
+		const parsed = createReasoningModelSchema.safeParse({
+			code: String(fd.get('code') ?? '').toUpperCase(),
+			title: fd.get('title'),
+			description: fd.get('description') || '',
+			scope: fd.get('scope') || 'global',
+			curriculumId: fd.get('curriculumId') || null,
+			subjectId: fd.get('subjectId') || null,
+			classroomId: fd.get('classroomId') || null
+		});
+
+		if (!parsed.success) {
+			return fail(400, { error: parsed.error.issues[0]?.message ?? 'Invalid reasoning model.' });
+		}
+
+		try {
+			const [createdModel] = await db
+				.insert(reasoningModels)
+				.values({
+					code: parsed.data.code,
+					title: parsed.data.title,
+					description: parsed.data.description,
+					scope: parsed.data.scope,
+					curriculumId: parsed.data.curriculumId ?? null,
+					subjectId: parsed.data.subjectId ?? null,
+					classroomId: parsed.data.scope === 'classroom' ? (parsed.data.classroomId ?? null) : null,
+					createdBy: actor.id
+				})
+				.returning();
+
+			await db.insert(reasoningModelVersions).values({
+				modelId: createdModel.id,
+				versionNumber: 1,
+				status: 'draft',
+				changeSummary: 'Initial draft reasoning model version.',
+				createdBy: actor.id
+			});
+
+			await recordAuditLog({
+				actorUserId: actor.id,
+				actorRole: actor.roles[0]?.slug ?? null,
+				action: 'reasoning_model.created',
+				resourceType: 'reasoning_model',
+				resourceId: createdModel.id,
+				after: { code: createdModel.code, title: createdModel.title, scope: createdModel.scope },
+				ipAddress: locals.clientIp,
+				userAgent: locals.userAgent,
+				correlationId: locals.correlationId
+			});
+
+			return {
+				success: true,
+				message: `Created draft reasoning model "${createdModel.code}" (v1 draft).`
+			};
+		} catch (err) {
+			const pgCode =
+				(err as { code?: string; cause?: { code?: string } })?.code ??
+				(err as { cause?: { code?: string } })?.cause?.code;
+			if (pgCode === '23505') {
+				return fail(409, { error: 'A reasoning model with this code already exists.' });
+			}
+			throw err;
+		}
+	},
+
+	upsertDraftNode: async ({ request, locals }) => {
+		const actor = requirePermission(locals, PERMISSIONS.REASONING_MODEL_WRITE);
+		const fd = await request.formData();
+
+		const parsed = upsertReasoningNodeSchema.safeParse({
+			modelVersionId: fd.get('modelVersionId'),
+			stableNodeId: String(fd.get('stableNodeId') ?? '').toUpperCase(),
+			title: fd.get('title'),
+			kind: fd.get('kind'),
+			definition: fd.get('definition'),
+			appliesWhenText: String(fd.get('appliesWhenText') ?? ''),
+			doesNotApplyWhenText: String(fd.get('doesNotApplyWhenText') ?? ''),
+			recognitionPrompt: String(fd.get('recognitionPrompt') ?? '').trim() || null,
+			choicesJsonText: String(fd.get('choicesJsonText') ?? '[]').trim() || '[]',
+			allowsTerminalClassification: fd.get('allowsTerminalClassification') === 'on',
+			sourceLocatorId: String(fd.get('sourceLocatorId') ?? '').trim() || null,
+			evidenceRole: fd.get('evidenceRole') || 'definition',
+			changeReason: fd.get('changeReason')
+		});
+
+		if (!parsed.success) {
+			return fail(400, { error: parsed.error.issues[0]?.message ?? 'Invalid reasoning node payload.' });
+		}
+
+		// Strictly forbid direct mutation of published or archived model versions
+		const [ver] = await db
+			.select()
+			.from(reasoningModelVersions)
+			.where(eq(reasoningModelVersions.id, parsed.data.modelVersionId))
+			.limit(1);
+
+		if (!ver) return fail(404, { error: 'Target model version not found.' });
+		if (ver.status !== 'draft') {
+			return fail(409, {
+				error:
+					'Published model versions are immutable. Submit and approve a governed proposal to publish a new version.'
+			});
+		}
+
+		let choices: ReasoningNodeChoice[] = [];
+		try {
+			const rawChoices = JSON.parse(parsed.data.choicesJsonText);
+			if (!Array.isArray(rawChoices)) {
+				return fail(400, { error: 'Choices JSON must be an array.' });
+			}
+			choices = rawChoices as ReasoningNodeChoice[];
+		} catch {
+			return fail(400, { error: 'Choices must be valid JSON.' });
+		}
+
+		const appliesWhen = parsed.data.appliesWhenText
+			.split(/\r?\n/)
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const doesNotApplyWhen = parsed.data.doesNotApplyWhenText
+			.split(/\r?\n/)
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const sourceRefs: ReasoningNodeSourceRef[] = parsed.data.sourceLocatorId
+			? [{ sourceLocatorId: parsed.data.sourceLocatorId, evidenceRole: parsed.data.evidenceRole }]
+			: [];
+
+		const [existing] = await db
+			.select()
+			.from(reasoningNodeRevisions)
+			.where(
+				and(
+					eq(reasoningNodeRevisions.modelVersionId, ver.id),
+					eq(reasoningNodeRevisions.stableNodeId, parsed.data.stableNodeId)
+				)
+			)
+			.limit(1);
+
+		if (existing) {
+			await db
+				.update(reasoningNodeRevisions)
+				.set({
+					title: parsed.data.title,
+					kind: parsed.data.kind,
+					definition: parsed.data.definition,
+					appliesWhenJson: appliesWhen,
+					doesNotApplyWhenJson: doesNotApplyWhen,
+					recognitionPrompt: parsed.data.recognitionPrompt ?? null,
+					choicesJson: choices,
+					allowsTerminalClassification: parsed.data.allowsTerminalClassification,
+					sourceRefsJson: sourceRefs.length > 0 ? sourceRefs : existing.sourceRefsJson,
+					changeReason: parsed.data.changeReason
+				})
+				.where(eq(reasoningNodeRevisions.id, existing.id));
+		} else {
+			await db.insert(reasoningNodeRevisions).values({
+				stableNodeId: parsed.data.stableNodeId,
+				modelVersionId: ver.id,
+				revisionLabel: `v${ver.versionNumber}-draft`,
+				title: parsed.data.title,
+				kind: parsed.data.kind,
+				definition: parsed.data.definition,
+				appliesWhenJson: appliesWhen,
+				doesNotApplyWhenJson: doesNotApplyWhen,
+				recognitionPrompt: parsed.data.recognitionPrompt ?? null,
+				choicesJson: choices,
+				allowsTerminalClassification: parsed.data.allowsTerminalClassification,
+				sourceRefsJson: sourceRefs,
+				reviewState: 'draft',
+				changeReason: parsed.data.changeReason,
+				createdBy: actor.id
+			});
+		}
+
+		await recordAuditLog({
+			actorUserId: actor.id,
+			actorRole: actor.roles[0]?.slug ?? null,
+			action: existing ? 'reasoning_node.draft_updated' : 'reasoning_node.draft_created',
+			resourceType: 'reasoning_node_revision',
+			resourceId: existing?.id ?? parsed.data.stableNodeId,
+			after: {
+				modelVersionId: ver.id,
+				stableNodeId: parsed.data.stableNodeId,
+				kind: parsed.data.kind,
+				allowsTerminalClassification: parsed.data.allowsTerminalClassification
+			},
+			ipAddress: locals.clientIp,
+			userAgent: locals.userAgent,
+			correlationId: locals.correlationId
+		});
+
+		return {
+			success: true,
+			message: `Saved draft node "${parsed.data.stableNodeId}" in v${ver.versionNumber}.`
+		};
 	}
 };

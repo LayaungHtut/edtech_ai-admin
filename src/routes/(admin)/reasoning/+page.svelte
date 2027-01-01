@@ -12,6 +12,15 @@
 	const chapterMap = $derived(new Map(data.chapters.map((c) => [c.id, c])));
 	const assessmentMap = $derived(new Map(data.assessments.map((a) => [a.id, a])));
 	const pendingProposalsCount = $derived(data.proposals.filter((p) => p.status === 'pending').length);
+	const linksByNode = $derived.by(() => {
+		const map = new Map<string, typeof data.nodeLinks>();
+		for (const link of data.nodeLinks) {
+			const list = map.get(link.stableNodeId) ?? [];
+			list.push(link);
+			map.set(link.stableNodeId, list);
+		}
+		return map;
+	});
 </script>
 
 <svelte:head>
@@ -290,10 +299,113 @@
 								</div>
 							{/if}
 							<div class="mt-2 font-mono text-[11px] text-gray-500">
-								Rev: {node.revisionLabel} &bull; Source refs: {node.sourceRefsJson.length}
+								Rev: {node.revisionLabel} &bull; Source refs: {node.sourceRefsJson.length} &bull; Linked Questions: {(linksByNode.get(node.stableNodeId) ?? []).length}
 							</div>
+							{#if (linksByNode.get(node.stableNodeId) ?? []).length > 0}
+								<div class="mt-2 border-t border-gray-100 pt-2">
+									<div class="text-[11px] font-semibold text-gray-700">Reverse-Indexed Questions:</div>
+									<ul class="mt-1 space-y-1 text-[11px] text-gray-600">
+										{#each (linksByNode.get(node.stableNodeId) ?? []).slice(0, 3) as link (link.reportId)}
+											<li class="truncate">
+												<span class="font-mono text-indigo-600">{link.questionId.slice(0, 8)}…</span> — {link.questionPrompt ?? link.justification}
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
 						</article>
 					{/each}
+				</div>
+			{/if}
+
+			{#if data.canWriteReasoningModel}
+				<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+					<form
+						method="POST"
+						action="?/createModel"
+						{@attach enhance()}
+						class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs"
+					>
+						<h2 class="text-sm font-semibold text-gray-900">Create Draft Reasoning Model</h2>
+						<p class="text-xs text-gray-500">
+							Creates a new model container with an editable v1 draft. Published global models remain immutable and can only advance via governed proposals.
+						</p>
+						<div class="grid grid-cols-2 gap-2">
+							<input name="code" required placeholder="Code (e.g. MM-G12-CH06)" class="rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-xs uppercase" />
+							<select name="scope" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs">
+								<option value="global">Global (Shared)</option>
+								<option value="classroom">Classroom-Scoped</option>
+							</select>
+						</div>
+						<input name="title" required placeholder="Model Title" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" />
+						<textarea name="description" rows="2" placeholder="Model description" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs"></textarea>
+						<div class="grid grid-cols-2 gap-2">
+							<select name="curriculumId" class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+								<option value="">Curriculum (Optional)</option>
+								{#each data.curricula as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+							</select>
+							<select name="subjectId" class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+								<option value="">Subject (Optional)</option>
+								{#each data.subjects as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+							</select>
+						</div>
+						<button type="submit" class="w-full rounded-lg bg-indigo-600 py-2 text-xs font-medium text-white hover:bg-indigo-700">
+							Create Draft Model (v1)
+						</button>
+					</form>
+
+					<form
+						method="POST"
+						action="?/upsertDraftNode"
+						{@attach enhance()}
+						class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-2xs"
+					>
+						<h2 class="text-sm font-semibold text-gray-900">Create / Edit Draft Node (Single Template)</h2>
+						{#if data.activeVersionStatus && data.activeVersionStatus !== 'draft'}
+							<p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+								Active version is <strong>{data.activeVersionStatus}</strong> (immutable). Select a draft model version or submit a proposal to modify a published model.
+							</p>
+						{/if}
+						<input type="hidden" name="modelVersionId" value={data.activeVersionId} />
+						<div class="grid grid-cols-2 gap-2">
+							<input name="stableNodeId" required placeholder="COUNT-PRINCIPLE-..." class="rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-xs uppercase" />
+							<select name="kind" required class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs">
+								<option value="principle">Principle</option>
+								<option value="condition">Condition</option>
+								<option value="method">Method</option>
+								<option value="constraint">Constraint</option>
+								<option value="strategy">Strategy</option>
+							</select>
+						</div>
+						<input name="title" required placeholder="Short student-readable title" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" />
+						<textarea name="definition" rows="2" required placeholder="Concise mathematical definition" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs"></textarea>
+						<div class="grid grid-cols-2 gap-2">
+							<textarea name="appliesWhenText" rows="2" placeholder="Applies when (one per line)" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs"></textarea>
+							<textarea name="doesNotApplyWhenText" rows="2" placeholder="Counterconditions / traps (one per line)" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs"></textarea>
+						</div>
+						<input name="recognitionPrompt" placeholder="Optional recognition prompt" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" />
+						<textarea name="choicesJsonText" rows="2" placeholder="Choices JSON array (optional)" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-[11px]">[]</textarea>
+						<div class="grid grid-cols-2 gap-2">
+							<select name="sourceLocatorId" class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+								<option value="">Supporting Source Locator (Optional)</option>
+								{#each data.locators as loc (loc.id)}
+									<option value={loc.id}>PDF p.{loc.pdfPageIndex} (p.{loc.printedPageLabel ?? '?'}) — {loc.sectionLabel ?? loc.exerciseLabel ?? loc.itemType}</option>
+								{/each}
+							</select>
+							<input name="changeReason" required placeholder="Evidence-backed change rationale" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" />
+						</div>
+						<label class="flex items-center gap-2 text-xs text-gray-700">
+							<input type="checkbox" name="allowsTerminalClassification" />
+							Allow direct terminal classification at this node
+						</label>
+						<button
+							type="submit"
+							disabled={!data.activeVersionId || data.activeVersionStatus !== 'draft'}
+							class="w-full rounded-lg bg-indigo-600 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							Save Draft Node
+						</button>
+					</form>
 				</div>
 			{/if}
 
@@ -433,6 +545,51 @@
 									<div class="text-gray-500">Reason: {rc.recheckReason.replace(/_/g, ' ')}</div>
 								</div>
 								<Badge label={rc.status} tone={rc.status === 'completed' ? 'success' : 'warning'} />
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</section>
+
+			<section class="rounded-xl border border-gray-200 bg-white p-5 shadow-2xs lg:col-span-2">
+				<h2 class="mb-3 text-sm font-semibold text-gray-900">
+					Question Classification Reports ({data.recentReports.length})
+				</h2>
+				{#if data.recentReports.length === 0}
+					<p class="text-xs text-gray-500">No classification reports recorded yet.</p>
+				{:else}
+					<div class="space-y-3">
+						{#each data.recentReports as rep (rep.id)}
+							<div class="rounded-lg border border-gray-100 bg-gray-50 p-3 text-xs">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<div class="flex flex-wrap items-center gap-1.5">
+										<Badge label={rep.coverageStatus.replace(/_/g, ' ')} tone={rep.coverageStatus === 'represented' ? 'success' : 'warning'} />
+										<Badge label={rep.origin.replace(/_/g, ' ')} tone="info" />
+										{#if rep.isOutdated}
+											<Badge label="Outdated" tone="danger" />
+										{/if}
+									</div>
+									<span class="font-mono text-[11px] text-gray-500">
+										{rep.aiProvider ? `${rep.aiProvider}/${rep.aiModelId ?? ''}` : 'Manual'} &bull; Q:{rep.questionId.slice(0, 8)}…
+									</span>
+								</div>
+								{#if rep.questionPrompt}
+									<p class="mt-1.5 font-medium text-gray-900">{rep.questionPrompt}</p>
+								{/if}
+								<p class="mt-1 text-gray-700">{rep.coverageExplanation}</p>
+								<div class="mt-1.5 flex flex-wrap gap-1.5">
+									{#each rep.appliedNodesJson as nodeRef (nodeRef.nodeRevisionId)}
+										<span class="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700">
+											{nodeRef.stableNodeId} ({nodeRef.kind})
+										</span>
+									{/each}
+								</div>
+								{#if rep.workedCheckMarkdown}
+									<div class="mt-1.5 font-mono text-[11px] text-emerald-700">Check: {rep.workedCheckMarkdown}</div>
+								{/if}
+								{#if rep.outdatedReason}
+									<div class="mt-1 text-[11px] text-red-700">Outdated: {rep.outdatedReason}</div>
+								{/if}
 							</div>
 						{/each}
 					</div>

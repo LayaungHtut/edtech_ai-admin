@@ -24,7 +24,8 @@
 		"db:migrate": "drizzle-kit migrate",
 		"db:studio": "drizzle-kit studio",
 		"db:bootstrap": "npx --yes tsx src/lib/server/db/seed-system.ts",
-		"db:seed:dev": "npx --yes tsx src/lib/server/db/seed.ts"
+		"db:seed:dev": "npx --yes tsx src/lib/server/db/seed.ts",
+		"db:seed:milestone1": "npx --yes tsx src/lib/server/db/seed-milestone1-mm-g12-ch05.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
