@@ -136,6 +136,41 @@ export async function bootstrapSystemMetadata() {
 			description: 'Default passing score percentage for assessments'
 		},
 		{
+			category: 'assessment',
+			key: 'assessment.foundation_pass_threshold_pct',
+			valueJson: { value: 70, minAllowedPct: 50, maxAllowedPct: 100 },
+			allowClassroomOverride: true,
+			allowStudentOverride: false,
+			description: 'Configurable default foundation pass threshold for unlocking chapter Maze assessments'
+		},
+		{
+			category: 'assessment',
+			key: 'assessment.maze_unlock_policy',
+			valueJson: {
+				defaultFoundationChangePolicy: 'preserve_existing_passes',
+				defaultClassroomTransferPolicy: 'reverify_target_classroom',
+				defaultFeedbackReleasePolicy: 'after_submission',
+				defaultMaxFoundationAttempts: 3,
+				defaultRetryCooldownMinutes: 0
+			},
+			allowClassroomOverride: true,
+			allowStudentOverride: false,
+			description: 'Canonical chapter Foundation-to-Maze unlock, retry, transfer, and feedback-release defaults'
+		},
+		{
+			category: 'academic',
+			key: 'reasoning.governance_policy',
+			valueJson: {
+				requireAdminApprovalForGlobalModel: true,
+				allowTeacherClassroomProposals: true,
+				requireSourceLocatorForApproval: true,
+				autoFlagOutdatedReportsOnPublish: true
+			},
+			allowClassroomOverride: false,
+			allowStudentOverride: false,
+			description: 'Non-overridable governance rules for mathematical reasoning models and proposals'
+		},
+		{
 			category: 'hints',
 			key: 'hints.penalty_per_level_pct',
 			valueJson: { value: 10, maxHints: 3 },

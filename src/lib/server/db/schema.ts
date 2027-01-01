@@ -5,4 +5,5 @@ export * from './schema/content';
 export * from './schema/assessment';
 export * from './schema/learning';
 export * from './schema/platform';
+export * from './schema/reasoning';
 export * from './schema/relations';

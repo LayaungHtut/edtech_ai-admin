@@ -47,7 +47,14 @@ export const PERMISSIONS = {
 	SETTINGS_SECURITY: 'settings.security',
 	ANALYTICS_READ: 'analytics.read',
 	ANALYTICS_EXPORT: 'analytics.export',
-	AUDIT_READ: 'audit.read'
+	AUDIT_READ: 'audit.read',
+	CHAPTER_CONFIG_READ: 'chapter_config.read',
+	CHAPTER_CONFIG_WRITE: 'chapter_config.write',
+	REASONING_MODEL_READ: 'reasoning_model.read',
+	REASONING_PROPOSAL_CREATE: 'reasoning_proposal.create',
+	REASONING_CLASSROOM_REVIEW: 'reasoning_classroom.review',
+	REASONING_GLOBAL_APPROVE: 'reasoning_global.approve',
+	REASONING_MODEL_PUBLISH: 'reasoning_model.publish'
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -74,7 +81,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
 		PERMISSIONS.SETTINGS_WRITE,
 		PERMISSIONS.ANALYTICS_READ,
 		PERMISSIONS.ANALYTICS_EXPORT,
-		PERMISSIONS.AUDIT_READ
+		PERMISSIONS.AUDIT_READ,
+		PERMISSIONS.CHAPTER_CONFIG_READ,
+		PERMISSIONS.CHAPTER_CONFIG_WRITE,
+		PERMISSIONS.REASONING_MODEL_READ,
+		PERMISSIONS.REASONING_PROPOSAL_CREATE,
+		PERMISSIONS.REASONING_CLASSROOM_REVIEW,
+		PERMISSIONS.REASONING_GLOBAL_APPROVE,
+		PERMISSIONS.REASONING_MODEL_PUBLISH
 	],
 	[SYSTEM_ROLE_SLUGS.CURRICULUM_MANAGER]: [
 		PERMISSIONS.DASHBOARD_READ,
@@ -85,7 +99,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
 		PERMISSIONS.CONTENT_READ,
 		PERMISSIONS.CONTENT_WRITE,
 		PERMISSIONS.CONTENT_PUBLISH,
-		PERMISSIONS.ANALYTICS_READ
+		PERMISSIONS.ANALYTICS_READ,
+		PERMISSIONS.CHAPTER_CONFIG_READ,
+		PERMISSIONS.CHAPTER_CONFIG_WRITE,
+		PERMISSIONS.REASONING_MODEL_READ,
+		PERMISSIONS.REASONING_PROPOSAL_CREATE,
+		PERMISSIONS.REASONING_CLASSROOM_REVIEW,
+		PERMISSIONS.REASONING_GLOBAL_APPROVE,
+		PERMISSIONS.REASONING_MODEL_PUBLISH
 	],
 	[SYSTEM_ROLE_SLUGS.SUPPORT_ADMIN]: [
 		PERMISSIONS.DASHBOARD_READ,
@@ -93,7 +114,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
 		PERMISSIONS.USERS_SUSPEND,
 		PERMISSIONS.INSTITUTIONS_READ,
 		PERMISSIONS.ANALYTICS_READ,
-		PERMISSIONS.AUDIT_READ
+		PERMISSIONS.AUDIT_READ,
+		PERMISSIONS.CHAPTER_CONFIG_READ,
+		PERMISSIONS.REASONING_MODEL_READ
+	],
+	[SYSTEM_ROLE_SLUGS.TEACHER]: [
+		PERMISSIONS.REASONING_MODEL_READ,
+		PERMISSIONS.REASONING_PROPOSAL_CREATE,
+		PERMISSIONS.REASONING_CLASSROOM_REVIEW
 	]
 };
 
@@ -150,5 +178,50 @@ export function canManageRoleRank(
 			reason: 'Privilege escalation denied: cannot assign or modify a role equal to or above your own rank.'
 		};
 	}
+	return { allowed: true };
+}
+
+/**
+ * Enforces scoped reasoning model approval governance:
+ * - Global/shared models require Admin scope + REASONING_GLOBAL_APPROVE + REASONING_MODEL_PUBLISH.
+ * - Teachers may propose changes and review classroom-specific content, NEVER approve global models.
+ */
+export function canApproveReasoningProposal(
+	actor: App.AuthenticatedUser | null,
+	scope: 'global' | 'classroom'
+): { allowed: boolean; reason?: string } {
+	if (!actor || actor.status !== 'active') {
+		return { allowed: false, reason: 'Active authenticated account required.' };
+	}
+
+	if (scope === 'global') {
+		if (!isAdminUser(actor)) {
+			return {
+				allowed: false,
+				reason: 'Only authorized administrators may approve or publish global mathematical model changes.'
+			};
+		}
+		if (
+			!hasPermission(actor, PERMISSIONS.REASONING_GLOBAL_APPROVE) ||
+			!hasPermission(actor, PERMISSIONS.REASONING_MODEL_PUBLISH)
+		) {
+			return {
+				allowed: false,
+				reason: 'Missing global model approval and publication permissions.'
+			};
+		}
+		return { allowed: true };
+	}
+
+	// Classroom-scoped review
+	const hasClassroomPerm =
+		hasPermission(actor, PERMISSIONS.REASONING_CLASSROOM_REVIEW) ||
+		(actor.roles.some((r) => r.slug === SYSTEM_ROLE_SLUGS.TEACHER) &&
+			actor.permissions.includes(PERMISSIONS.REASONING_CLASSROOM_REVIEW));
+
+	if (!hasClassroomPerm) {
+		return { allowed: false, reason: 'Missing classroom reasoning review permission.' };
+	}
+
 	return { allowed: true };
 }

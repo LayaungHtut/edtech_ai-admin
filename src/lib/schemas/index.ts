@@ -161,3 +161,40 @@ export const updatePlatformSettingSchema = z.object({
 	allowClassroomOverride: z.boolean(),
 	allowStudentOverride: z.boolean()
 });
+
+export const chapterAssessmentConfigSchema = z.object({
+	chapterId: z.string().uuid(),
+	curriculumId: z.string().uuid().optional().nullable(),
+	classroomId: z.string().uuid().optional().nullable(),
+	foundationAssessmentId: z.string().uuid(),
+	foundationAssessmentVersion: z.coerce.number().int().min(1).default(1),
+	mazeAssessmentId: z.string().uuid(),
+	mazeAssessmentVersion: z.coerce.number().int().min(1).default(1),
+	passThresholdPct: z.coerce.number().min(0).max(100).optional().nullable(),
+	maxFoundationAttempts: z.coerce.number().int().min(1).max(100).optional().nullable(),
+	retryCooldownMinutes: z.coerce.number().int().min(0).max(43200).default(0),
+	availableFrom: z.string().optional().nullable(),
+	availableUntil: z.string().optional().nullable(),
+	feedbackReleasePolicy: z
+		.enum(['after_submission', 'after_grading', 'after_due_date', 'never_keys'])
+		.default('after_submission'),
+	foundationChangePolicy: z
+		.enum([
+			'preserve_existing_passes',
+			'invalidate_on_version_bump',
+			'reevaluate_on_threshold_increase'
+		])
+		.default('preserve_existing_passes'),
+	classroomTransferPolicy: z
+		.enum(['portable_same_curriculum', 'reverify_target_classroom'])
+		.default('reverify_target_classroom'),
+	publicationStatus: z
+		.enum(['draft', 'in_review', 'published', 'unpublished', 'archived'])
+		.default('draft')
+});
+
+export const proposalReviewDecisionSchema = z.object({
+	proposalId: z.string().uuid(),
+	decision: z.enum(['approved', 'rejected', 'revision_requested', 'no_change_needed']),
+	reviewerComment: z.string().trim().min(3, 'Please provide a concise reviewer comment.').max(2000)
+});

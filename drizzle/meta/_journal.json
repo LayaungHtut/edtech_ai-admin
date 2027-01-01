@@ -15,6 +15,13 @@
       "when": 1798685379227,
       "tag": "0001_nervous_tigra",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798789000000,
+      "tag": "0002_chapter_learning_and_reasoning_workbench",
+      "breakpoints": true
     }
   ]
 }

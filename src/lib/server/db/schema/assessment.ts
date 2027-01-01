@@ -9,10 +9,11 @@ import {
 	timestamp,
 	jsonb,
 	index,
+	uniqueIndex,
 	primaryKey
 } from 'drizzle-orm/pg-core';
 import { users } from './identity';
-import { concepts, curricula, difficultyLevelEnum, lifecycleStatusEnum } from './academic';
+import { chapters, concepts, curricula, difficultyLevelEnum, lifecycleStatusEnum } from './academic';
 import { classrooms } from './classroom';
 import { contentSourceScopeEnum, misconceptionTags } from './content';
 
@@ -42,6 +43,24 @@ export const attemptStatusEnum = pgEnum('attempt_status', [
 	'abandoned'
 ]);
 
+export const feedbackReleasePolicyEnum = pgEnum('feedback_release_policy', [
+	'after_submission',
+	'after_grading',
+	'after_due_date',
+	'never_keys'
+]);
+
+export const foundationChangePolicyEnum = pgEnum('foundation_change_policy', [
+	'preserve_existing_passes',
+	'invalidate_on_version_bump',
+	'reevaluate_on_threshold_increase'
+]);
+
+export const classroomTransferPolicyEnum = pgEnum('classroom_transfer_policy', [
+	'portable_same_curriculum',
+	'reverify_target_classroom'
+]);
+
 export const assessments = pgTable(
 	'assessments',
 	{
@@ -53,6 +72,7 @@ export const assessments = pgTable(
 		curriculumId: uuid('curriculum_id').references(() => curricula.id, { onDelete: 'set null' }),
 		classroomId: uuid('classroom_id').references(() => classrooms.id, { onDelete: 'cascade' }),
 		status: lifecycleStatusEnum('status').notNull().default('draft'),
+		version: integer('version').notNull().default(1),
 		timeLimitMinutes: integer('time_limit_minutes'),
 		passThresholdPct: numeric('pass_threshold_pct', { precision: 5, scale: 2 })
 			.default('70.00')
@@ -82,6 +102,7 @@ export const assessmentQuestions = pgTable(
 		difficulty: difficultyLevelEnum('difficulty').notNull().default('intermediate'),
 		points: numeric('points', { precision: 6, scale: 2 }).default('1.00').notNull(),
 		sortOrder: integer('sort_order').notNull().default(0),
+		version: integer('version').notNull().default(1),
 		status: lifecycleStatusEnum('status').notNull().default('draft'),
 		authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -183,7 +204,10 @@ export const assessmentAttempts = pgTable(
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
 		attemptNumber: integer('attempt_number').notNull().default(1),
+		assessmentVersion: integer('assessment_version').notNull().default(1),
 		status: attemptStatusEnum('status').notNull().default('in_progress'),
+		questionSnapshotJson: jsonb('question_snapshot_json')
+			.$type<Record<string, unknown> | null>(),
 		scoreRaw: numeric('score_raw', { precision: 8, scale: 2 }),
 		scoreMax: numeric('score_max', { precision: 8, scale: 2 }),
 		scorePct: numeric('score_pct', { precision: 5, scale: 2 }),
@@ -222,5 +246,103 @@ export const studentResponses = pgTable(
 	(table) => [
 		index('student_responses_attempt_idx').on(table.attemptId),
 		index('student_responses_question_idx').on(table.questionId)
+	]
+);
+
+/**
+ * Immutable question & answer-key revisions so historical scores, worked solutions,
+ * and classification reports remain explainable even after later edits.
+ */
+export const assessmentQuestionRevisions = pgTable(
+	'assessment_question_revisions',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		questionId: uuid('question_id')
+			.notNull()
+			.references(() => assessmentQuestions.id, { onDelete: 'cascade' }),
+		revisionNumber: integer('revision_number').notNull(),
+		questionType: questionTypeEnum('question_type').notNull(),
+		promptMarkdown: text('prompt_markdown').notNull(),
+		solutionMarkdown: text('solution_markdown'),
+		optionsSnapshotJson: jsonb('options_snapshot_json')
+			.$type<
+				Array<{
+					optionId: string;
+					label: string;
+					optionMarkdown: string;
+					isCorrect: boolean;
+					feedbackMarkdown: string | null;
+				}>
+			>()
+			.default([])
+			.notNull(),
+		sourceLocatorId: uuid('source_locator_id'),
+		changeRationale: text('change_rationale'),
+		createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		uniqueIndex('assessment_question_revisions_q_rev_uq').on(
+			table.questionId,
+			table.revisionNumber
+		),
+		index('assessment_question_revisions_q_idx').on(table.questionId)
+	]
+);
+
+/**
+ * Canonical chapter-to-stage assessment configuration linking a chapter to its explicit
+ * Foundation assessment/version and Maze assessment/version (never inferred by title/difficulty).
+ */
+export const chapterAssessmentConfigs = pgTable(
+	'chapter_assessment_configs',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		chapterId: uuid('chapter_id')
+			.notNull()
+			.references(() => chapters.id, { onDelete: 'cascade' }),
+		curriculumId: uuid('curriculum_id').references(() => curricula.id, { onDelete: 'set null' }),
+		classroomId: uuid('classroom_id').references(() => classrooms.id, { onDelete: 'cascade' }),
+		foundationAssessmentId: uuid('foundation_assessment_id')
+			.notNull()
+			.references(() => assessments.id, { onDelete: 'restrict' }),
+		foundationAssessmentVersion: integer('foundation_assessment_version').notNull().default(1),
+		mazeAssessmentId: uuid('maze_assessment_id')
+			.notNull()
+			.references(() => assessments.id, { onDelete: 'restrict' }),
+		mazeAssessmentVersion: integer('maze_assessment_version').notNull().default(1),
+		passThresholdPct: numeric('pass_threshold_pct', { precision: 5, scale: 2 }),
+		maxFoundationAttempts: integer('max_foundation_attempts'),
+		retryCooldownMinutes: integer('retry_cooldown_minutes').notNull().default(0),
+		availableFrom: timestamp('available_from', { withTimezone: true }),
+		availableUntil: timestamp('available_until', { withTimezone: true }),
+		feedbackReleasePolicy: feedbackReleasePolicyEnum('feedback_release_policy')
+			.notNull()
+			.default('after_submission'),
+		foundationChangePolicy: foundationChangePolicyEnum('foundation_change_policy')
+			.notNull()
+			.default('preserve_existing_passes'),
+		classroomTransferPolicy: classroomTransferPolicyEnum('classroom_transfer_policy')
+			.notNull()
+			.default('reverify_target_classroom'),
+		publicationStatus: lifecycleStatusEnum('publication_status').notNull().default('draft'),
+		version: integer('version').notNull().default(1),
+		publishedAt: timestamp('published_at', { withTimezone: true }),
+		publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+		createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		uniqueIndex('chapter_assessment_configs_chapter_classroom_uq').on(
+			table.chapterId,
+			table.classroomId
+		),
+		index('chapter_assessment_configs_chapter_status_idx').on(
+			table.chapterId,
+			table.publicationStatus
+		),
+		index('chapter_assessment_configs_foundation_idx').on(table.foundationAssessmentId),
+		index('chapter_assessment_configs_maze_idx').on(table.mazeAssessmentId)
 	]
 );

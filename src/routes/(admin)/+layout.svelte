@@ -14,7 +14,8 @@
 		LogOut,
 		Menu,
 		X,
-		GraduationCap
+		GraduationCap,
+		GitBranch
 	} from 'lucide-svelte';
 	import type { LayoutProps } from './$types';
 
@@ -32,6 +33,7 @@
 			{ href: '/users', label: 'Users & Roles', icon: Users, perm: 'users.read' },
 			{ href: '/institutions', label: 'Institutions', icon: Building2, perm: 'institutions.read' },
 			{ href: '/curriculum', label: 'Curriculum & Graph', icon: BookOpen, perm: 'curriculum.read' },
+			{ href: '/reasoning', label: 'Reasoning & Stages', icon: GitBranch, perm: 'reasoning_model.read' },
 			{ href: '/content', label: '5-Mode Content', icon: Layers, perm: 'content.read' },
 			{ href: '/imports', label: 'Curriculum Import', icon: FileUp, perm: 'curriculum.import' },
 			{ href: '/ai-providers', label: 'AI Providers', icon: Cpu, perm: 'ai.read' },

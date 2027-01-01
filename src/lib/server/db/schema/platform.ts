@@ -13,6 +13,8 @@ import {
 } from 'drizzle-orm/pg-core';
 import { institutions, users } from './identity';
 import { curricula } from './academic';
+import { classrooms } from './classroom';
+import { mediaAssets } from './content';
 
 export const settingCategoryEnum = pgEnum('setting_category', [
 	'registration',
@@ -96,6 +98,35 @@ export const importReviewStatusEnum = pgEnum('import_review_status', [
 	'approved',
 	'rejected',
 	'published'
+]);
+
+export const sourceExtractionStateEnum = pgEnum('source_extraction_state', [
+	'uploaded',
+	'extracting',
+	'extracted',
+	'failed'
+]);
+
+export const sourceReviewStateEnum = pgEnum('source_review_state', [
+	'unreviewed',
+	'in_review',
+	'verified',
+	'rejected'
+]);
+
+export const sourceLocatorItemTypeEnum = pgEnum('source_locator_item_type', [
+	'definition',
+	'theorem',
+	'example',
+	'exercise',
+	'worked_solution',
+	'teacher_extension'
+]);
+
+export const sourceProvenanceOriginEnum = pgEnum('source_provenance_origin', [
+	'extracted',
+	'human_verified',
+	'teacher_authored'
 ]);
 
 export const platformSettings = pgTable(
@@ -311,5 +342,86 @@ export const importReviewItems = pgTable(
 	},
 	(table) => [
 		index('import_review_items_import_status_idx').on(table.importId, table.reviewStatus)
+	]
+);
+
+/**
+ * Canonical source document registry for textbook uploads and provenance.
+ * Reuses document_imports / media_assets where present; unknown publisher/edition metadata remains NULL.
+ */
+export const sourceDocuments = pgTable(
+	'source_documents',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		sourceCode: text('source_code').notNull(),
+		revision: integer('revision').notNull().default(1),
+		documentImportId: uuid('document_import_id').references(() => documentImports.id, {
+			onDelete: 'set null'
+		}),
+		mediaAssetId: uuid('media_asset_id').references(() => mediaAssets.id, {
+			onDelete: 'set null'
+		}),
+		storageReference: text('storage_reference').notNull(),
+		sha256Checksum: text('sha256_checksum').notNull(),
+		originalFilename: text('original_filename').notNull(),
+		title: text('title').notNull(),
+		edition: text('edition'),
+		publisher: text('publisher'),
+		isbn: text('isbn'),
+		metadataVerified: boolean('metadata_verified').notNull().default(false),
+		pageCount: integer('page_count'),
+		extractionState: sourceExtractionStateEnum('extraction_state').notNull().default('uploaded'),
+		reviewState: sourceReviewStateEnum('review_state').notNull().default('unreviewed'),
+		institutionId: uuid('institution_id').references(() => institutions.id, {
+			onDelete: 'set null'
+		}),
+		classroomId: uuid('classroom_id').references(() => classrooms.id, { onDelete: 'set null' }),
+		uploadedBy: uuid('uploaded_by')
+			.notNull()
+			.references(() => users.id, { onDelete: 'restrict' }),
+		reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+		reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		uniqueIndex('source_documents_code_rev_uq').on(table.sourceCode, table.revision),
+		index('source_documents_checksum_idx').on(table.sha256Checksum),
+		index('source_documents_review_idx').on(table.reviewState, table.extractionState)
+	]
+);
+
+/**
+ * Exact page/section/exercise/question/subquestion provenance locators.
+ * PDF page indices are 1-based; printed page labels are stored separately because they may differ.
+ */
+export const sourceLocators = pgTable(
+	'source_locators',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		sourceDocumentId: uuid('source_document_id')
+			.notNull()
+			.references(() => sourceDocuments.id, { onDelete: 'cascade' }),
+		sourceRevision: integer('source_revision').notNull().default(1),
+		pdfPageIndex: integer('pdf_page_index').notNull(),
+		printedPageLabel: text('printed_page_label'),
+		chapterLabel: text('chapter_label'),
+		sectionLabel: text('section_label'),
+		itemType: sourceLocatorItemTypeEnum('item_type').notNull().default('exercise'),
+		exerciseLabel: text('exercise_label'),
+		questionLabel: text('question_label'),
+		subquestionLabel: text('subquestion_label'),
+		extractedExcerpt: text('extracted_excerpt'),
+		correctedExcerpt: text('corrected_excerpt'),
+		provenanceOrigin: sourceProvenanceOriginEnum('provenance_origin')
+			.notNull()
+			.default('extracted'),
+		verifiedBy: uuid('verified_by').references(() => users.id, { onDelete: 'set null' }),
+		verifiedAt: timestamp('verified_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		index('source_locators_doc_page_idx').on(table.sourceDocumentId, table.pdfPageIndex),
+		index('source_locators_item_type_idx').on(table.itemType)
 	]
 );
