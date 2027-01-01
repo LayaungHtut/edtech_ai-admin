@@ -51,6 +51,37 @@ export const createInstitutionSchema = z.object({
 	contactEmail: z.string().trim().email().optional().or(z.literal(''))
 });
 
+export const updateInstitutionSchema = createInstitutionSchema.extend({
+	id: z.string().uuid(),
+	status: z.enum(['active', 'inactive', 'suspended']).default('active')
+});
+
+export const createClassroomSchema = z.object({
+	institutionId: z.string().uuid(),
+	curriculumId: z.string().uuid().optional().nullable(),
+	subjectId: z.string().uuid().optional().nullable(),
+	academicLevelId: z.string().uuid().optional().nullable(),
+	name: z.string().trim().min(2).max(160),
+	code: z
+		.string()
+		.trim()
+		.min(2)
+		.max(40)
+		.regex(/^[A-Za-z0-9-_]+$/, 'Class code must be alphanumeric with hyphens or underscores.'),
+	term: z.string().trim().max(80).optional().default(''),
+	status: z.enum(['active', 'archived']).default('active')
+});
+
+export const updateClassroomSchema = createClassroomSchema.extend({
+	id: z.string().uuid()
+});
+
+export const assignClassroomMemberSchema = z.object({
+	classroomId: z.string().uuid(),
+	userId: z.string().uuid(),
+	role: z.enum(['lead_teacher', 'co_teacher', 'student'])
+});
+
 export const createCurriculumSchema = z.object({
 	code: z.string().trim().min(2).max(40),
 	name: z.string().trim().min(2).max(160),

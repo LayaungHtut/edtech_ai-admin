@@ -30,6 +30,7 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						provider: playwright(),
+						api: { host: '127.0.0.1' },
 						instances: [{ browser: 'chromium', headless: true }]
 					},
 					include: ['src/**/*.svelte.{test,spec}.{js,ts}'],

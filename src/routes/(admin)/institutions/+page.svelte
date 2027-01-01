@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Building2, Plus } from 'lucide-svelte';
+	import { Building2, Plus, Pencil } from 'lucide-svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -8,6 +8,7 @@
 
 	let { data, form }: PageProps = $props();
 	let modalOpen = $state(false);
+	let editingInst = $state<(typeof data.institutions)[number] | null>(null);
 </script>
 
 <svelte:head>
@@ -67,13 +68,23 @@
 					</div>
 					<div class="mt-4 flex items-center justify-between text-xs text-gray-500">
 						<span class="capitalize">{inst.type} &bull; {inst.country}</span>
-						<form method="POST" action="?/toggleStatus" {@attach enhance()}>
-							<input type="hidden" name="id" value={inst.id} />
-							<input type="hidden" name="status" value={inst.status === 'active' ? 'suspended' : 'active'} />
-							<button type="submit" class="font-medium text-indigo-600 hover:underline">
-								{inst.status === 'active' ? 'Suspend' : 'Activate'}
+						<div class="flex items-center gap-3">
+							<button
+								type="button"
+								onclick={() => (editingInst = inst)}
+								class="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-indigo-600"
+							>
+								<Pencil class="h-3 w-3" />
+								Edit
 							</button>
-						</form>
+							<form method="POST" action="?/toggleStatus" {@attach enhance()}>
+								<input type="hidden" name="id" value={inst.id} />
+								<input type="hidden" name="status" value={inst.status === 'active' ? 'suspended' : 'active'} />
+								<button type="submit" class="font-medium text-indigo-600 hover:underline">
+									{inst.status === 'active' ? 'Suspend' : 'Activate'}
+								</button>
+							</form>
+						</div>
 					</div>
 				</div>
 			{/each}
@@ -128,4 +139,68 @@
 			<button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Create</button>
 		</div>
 	</form>
+</Modal>
+
+<Modal open={Boolean(editingInst)} title="Edit School / Institution" onClose={() => (editingInst = null)}>
+	{#if editingInst}
+		<form
+			method="POST"
+			action="?/update"
+			{@attach enhance(() => {
+				return async ({ update }) => {
+					await update();
+					editingInst = null;
+				};
+			})}
+			class="space-y-4"
+		>
+			<input type="hidden" name="id" value={editingInst.id} />
+			<div>
+				<label for="edit-name" class="mb-1 block text-xs font-medium text-gray-700">School Name</label>
+				<input id="edit-name" name="name" required value={editingInst.name} class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+			</div>
+			<div class="grid grid-cols-2 gap-3">
+				<div>
+					<label for="edit-slug" class="mb-1 block text-xs font-medium text-gray-700">Slug</label>
+					<input id="edit-slug" name="slug" required value={editingInst.slug} class="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm" />
+				</div>
+				<div>
+					<label for="edit-type" class="mb-1 block text-xs font-medium text-gray-700">Type</label>
+					<select id="edit-type" name="type" value={editingInst.type} class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+						<option value="school">School</option>
+						<option value="district">District</option>
+						<option value="university">University</option>
+						<option value="academy">Academy</option>
+						<option value="other">Other</option>
+					</select>
+				</div>
+			</div>
+			<div class="grid grid-cols-3 gap-3">
+				<div>
+					<label for="edit-country" class="mb-1 block text-xs font-medium text-gray-700">Country</label>
+					<input id="edit-country" name="country" value={editingInst.country ?? 'US'} class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+				</div>
+				<div>
+					<label for="edit-timezone" class="mb-1 block text-xs font-medium text-gray-700">Timezone</label>
+					<input id="edit-timezone" name="timezone" value={editingInst.timezone ?? 'UTC'} class="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs" />
+				</div>
+				<div>
+					<label for="edit-status" class="mb-1 block text-xs font-medium text-gray-700">Status</label>
+					<select id="edit-status" name="status" value={editingInst.status} class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+						<option value="active">Active</option>
+						<option value="inactive">Inactive</option>
+						<option value="suspended">Suspended</option>
+					</select>
+				</div>
+			</div>
+			<div>
+				<label for="edit-contactEmail" class="mb-1 block text-xs font-medium text-gray-700">Contact Email</label>
+				<input id="edit-contactEmail" name="contactEmail" type="email" value={editingInst.contactEmail ?? ''} class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+			</div>
+			<div class="flex justify-end gap-2">
+				<button type="button" onclick={() => (editingInst = null)} class="rounded-lg border border-gray-200 px-4 py-2 text-sm">Cancel</button>
+				<button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Save Changes</button>
+			</div>
+		</form>
+	{/if}
 </Modal>

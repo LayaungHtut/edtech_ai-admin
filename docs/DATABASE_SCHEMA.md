@@ -47,7 +47,7 @@ Hierarchy: `Curriculum → Subject → Academic Level → Chapter → Topic → 
 
 ## Domain 3: Educational Content (`src/lib/server/db/schema/content.ts`)
 
-**Separation Guarantee**: `source_scope` (`canonical` | `teacher`) and optional `classroom_id` isolate official Admin-governed curriculum materials from teacher-authored classroom materials.
+**Role Boundary Guarantee**: Admin owns the canonical schema and retains strictly read-only audit visibility (`content.read`). **Teachers exclusively own** uploading lecture files/PDFs and authoring/publishing `teaching_materials` and `concept_explanations` for their assigned classes (`source_scope` + `classroom_id` isolate classroom materials).
 
 | Table | Purpose | Key Columns & Constraints |
 | --- | --- | --- |

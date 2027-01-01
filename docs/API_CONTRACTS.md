@@ -39,11 +39,10 @@
 | `/api/users/[id]` | `GET`, `PATCH` | `users.read` / `users.write` | Inspect profile/activity/sessions; update status/roles |
 | `/api/curriculum/graph` | `GET` | `curriculum.read` | Return Cytoscape.js nodes & edges for a curriculum/subject |
 | `/api/curriculum/relationships` | `POST`, `DELETE` | `curriculum.write` | Create (with DAG cycle check) or remove concept relationships |
-| `/api/media/sign` | `POST` | `content.write` | Validate MIME/size and return signed Cloudinary upload params |
-| `/api/media` | `POST`, `DELETE` | `content.write` | Persist Cloudinary upload metadata in `media_assets` |
-| `/api/imports/upload` | `POST` | `curriculum.import` | Validate PDF/DOCX/TXT (extension, MIME, magic bytes, size), store & queue job |
-| `/api/imports/[id]/process` | `POST` | `curriculum.import` | Execute/resume durable extraction & AI proposal job |
-| `/api/imports/[id]/items/[itemId]` | `PATCH` | `curriculum.publish` | Edit, approve, reject, or publish a reviewed import item |
+| `/institutions?/update` | `POST` (Form Action) | `institutions.write` | Edit school/institution metadata and status with audit trail |
+| `/classrooms` | `GET`, `POST` (Form Actions) | `classrooms.read` / `classrooms.write` | Create/edit classes (School, Grade, Subject) and assign/remove Teachers and Students |
+| `/api/media/sign`, `/api/media` | `POST`, `DELETE` | **403 Forbidden (Admin)** | Locked down in Admin — only Teachers own lecture media uploads |
+| `/content`, `/imports` | `POST` | **403 Forbidden (Admin)** | Read-only audit views in Admin — lecture uploads & authoring are Teacher-only |
 | `/api/ai/providers/[id]/health` | `POST` | `ai.manage` | Run live server-side health check against OpenRouter/Groq |
 | `/api/analytics/export` | `GET` | `analytics.export` | Stream permission-checked, filter-scoped CSV report |
 | `/api/audit-logs` | `GET` | `audit.read` | Paginated, filterable read-only audit log explorer |
@@ -60,8 +59,9 @@
 | --- | --- | --- | --- |
 | `roles`, `permissions`, `platform_settings`, `ai_provider_configs` | Read/Write | Read-only (effective settings) | Read-only (effective settings) |
 | `curricula`, `subjects`, `academic_levels`, `chapters`, `topics`, `concepts`, `concept_relationships` | Read/Write/Publish | Read-only (`status = 'published'`) | Read-only (`status = 'published'`) |
-| `teaching_materials`, `concept_explanations` (`source_scope = 'canonical'`) | Read/Write/Publish | Read-only (`status = 'published'`) | Read-only (`status = 'published'`) |
-| `teaching_materials`, `assessments` (`source_scope = 'teacher'`) | Read/Moderate | Read/Write (own classrooms) | Read-only (enrolled classrooms) |
+| `institutions`, `classrooms`, `classroom_memberships` | Full Read/Write (create/edit schools & classes, assign teachers & students) | Read assigned schools & classrooms | Read enrolled classrooms |
+| `teaching_materials`, `concept_explanations` | **Read-only audit** (`403` on Admin create/upload/publish) | **Exclusive Read/Write/Publish** for assigned classrooms | Read-only (`status = 'published'` in enrolled classes) |
+| `document_imports`, `media_assets` (lecture uploads) | **Read-only audit** (`403` on Admin upload) | **Exclusive Upload & Authoring** for assigned classrooms | Read-only (published media only) |
 | `mastery_records`, `mistake_records`, `practice_sessions`, `retention_schedules` | Read-only (Analytics) | Read (own students) | Read/Write (own records via deterministic server logic) |
 | `chapter_assessment_configs` | Read/Write/Publish (global & classroom) | Read published + Write classroom-scoped overrides (within platform policy) | Read-only (`publication_status = 'published'`) |
 | `assessment_question_revisions` | Read/Create immutable snapshots | Create immutable snapshots for own questions; Read published | Never expose answer keys/solutions while attempt `in_progress` |

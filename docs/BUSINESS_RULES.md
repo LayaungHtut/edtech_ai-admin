@@ -17,15 +17,22 @@
    - **Cycle Detection (DAG Enforcement)**: `PREREQUISITE` and `PARENT_CHILD` graphs MUST remain acyclic. Before inserting any `PREREQUISITE` or `PARENT_CHILD` edge `(A → B)`, the server runs a graph traversal (DFS/BFS) to verify `A` is not reachable from `B`. If a cycle would be formed, the write is rejected with the cycle path.
    - `RELATED_CONCEPT`, `BUILDS_UPON`, and `COMMON_CONFUSION` are validated for non-self-loop and uniqueness (`BUILDS_UPON` also warns/prevents direct cycles).
 
-## 3. Curriculum Import Engine (Review-First)
-1. **Supported Formats Only**: `PDF` (`.pdf`), `DOCX` (`.docx`), and `TXT` (`.txt`). All other formats are rejected by both extension, MIME type, and magic-byte inspection.
-2. **Human-in-the-Loop Gate**: AI-extracted chapters, topics, concepts, prerequisites, materials, and questions are **never auto-published**. Every item enters `import_review_items` with `review_status = 'pending'` and a `source_reference` citation.
-3. **Explicit Approval**: A `curriculum_manager`, `platform_admin`, or `super_admin` must review, optionally edit, and explicitly approve/publish items into the canonical curriculum tables.
+## 3. Strict Admin vs. Teacher Role Boundary
+1. **Admin Owns Platform & Organizational Structure**:
+   - Schools (`institutions`: create, edit, suspend/activate).
+   - Teacher and Student accounts (`/users`: create with temporary password, approve/decline signups, edit profiles, suspend, attach to schools).
+   - Academic skeleton (`/curriculum`: Curricula, Grades/Academic Levels, Subjects, Chapters, Topics, Concepts).
+   - Classrooms (`/classrooms`: create/edit classes linked to School, Grade, and Subject; assign/remove Teachers and enroll/remove Students).
+   - RBAC, platform settings, reasoning governance approvals, and immutable `audit_logs`.
+2. **Teacher Exclusively Owns Lecture Uploads & Teaching Content**:
+   - Uploading lecture files/PDFs (`curriculum.import`, `lectures.manage`).
+   - Authoring and publishing 5-stage lecture materials (`teaching_materials`, `concept_explanations`) via `content.write` and `content.publish`.
+   - Authoring/publishing Foundation & Maze assessments and running the Mathematical Reasoning Classification Workbench for their assigned classes.
+   - **Hard Enforcement**: Even `super_admin` is blocked server-side (`TEACHER_ONLY_PERMISSIONS`) from uploading lecture files or authoring/publishing `teaching_materials` in the Admin app (`403 Forbidden`).
 
 ## 4. Content Separation & 5 Teaching Modes
-1. Each canonical concept supports up to five teaching modes: `visuals`, `real_life_examples`, `step_by_step`, `derivation`, and `example_problems`.
-2. Canonical content (`source_scope = 'canonical'`) is managed exclusively by Admin roles with `content.write`/`content.publish`.
-3. Teacher-created content (`source_scope = 'teacher'`) is scoped to a `classroom_id` and `author_id` and can never overwrite canonical curriculum records.
+1. Each concept supports five teaching modes: `visuals`, `real_life_examples`, `step_by_step` (student-facing "First principle"), `derivation`, and `example_problems`.
+2. Teacher-created content (`source_scope = 'teacher'`) is scoped to assigned `classroom_id` and `author_id`. Admin retains read-only audit visibility (`content.read`) without lecture upload or authoring privileges.
 
 ## 5. Platform Settings Precedence
 Settings resolve in strict order:
